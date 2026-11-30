@@ -32,6 +32,20 @@ export interface DocumentRecord {
   sourceJournalId?: string | null
 }
 
+/**
+ * A document without its body.
+ *
+ * Lists, the sidebar and search results only need metadata, and sending every
+ * body over IPC on each list is what made a thousand documents feel slow. The
+ * body is fetched per record when it is actually opened.
+ */
+export type DocumentSummary = Omit<DocumentRecord, 'content'> & {
+  /** Non-whitespace character count, computed when the record is written. */
+  characters: number
+  /** First readable characters of the body, for list previews. */
+  excerpt?: string
+}
+
 export interface DocumentSavePayload {
   id: string
   title: string
@@ -52,6 +66,11 @@ export interface DocumentSavePayload {
 export interface CategoryRecord {
   id: string
   name: string
+  /**
+   * Manual position in the tree, ascending. Records written before ordering
+   * existed carry no value and fall back to creation order.
+   */
+  order?: number
   createdAt: string
   updatedAt: string
   deletedAt: string | null
@@ -60,6 +79,7 @@ export interface CategoryRecord {
 export interface CategorySavePayload {
   id?: string
   name: string
+  order?: number
 }
 
 export interface JournalRecord {
@@ -74,6 +94,34 @@ export interface JournalRecord {
   deletedAt: string | null
   /** Library document this journal was synced to, if any. Absent on old records. */
   documentId?: string | null
+}
+
+/** A journal entry without its body; see `DocumentSummary`. */
+export type JournalSummary = Omit<JournalRecord, 'content'> & {
+  characters: number
+  excerpt?: string
+}
+
+export type RecordKind = 'document' | 'journal'
+
+/** One metadata snapshot in a record's version history. */
+export interface RevisionSummary {
+  version: number
+  /** When this version was superseded (written). */
+  savedAt: string
+  title: string
+  characters: number
+}
+
+/** What a full-text search returns; enough to render and open the hit. */
+export interface SearchHit {
+  id: string
+  kind: RecordKind
+  title: string
+  /** Context around the first match; empty when only the title matched. */
+  snippet: string
+  matchedTitle: boolean
+  updatedAt: string
 }
 
 export interface JournalSavePayload {

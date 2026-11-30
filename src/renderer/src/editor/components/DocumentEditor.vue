@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, watchEffect } from 'vue'
 import { Editor } from '@tiptap/core'
+import type { EditorView } from '@tiptap/pm/view'
 import type { TiptapDocument } from '../../../../shared/document'
 import { createEditorExtensions } from '../core/extensions'
 import { createRichBlockViews, RICH_NODE_NAMES } from '../core/richBlockNodeViews'
@@ -29,6 +30,8 @@ const emit = defineEmits<{
   requestImage: []
   requestAttachment: []
   insertTable: []
+  /** Files dropped or pasted into the body; the pane persists and inserts them. */
+  requestFiles: [files: File[]]
   settingsChange: [settings: { foldHeadings: boolean; lineNumbers: boolean }]
 }>()
 
@@ -62,6 +65,8 @@ onMounted(async () => {
     autofocus: false,
     editorProps: {
       transformPastedHTML: (html) => sanitizeClipboardHtml(html),
+      handleDrop: (view, event) => handleFileDrop(event, view),
+      handlePaste: (_view, event) => handleFilePaste(event),
       attributes: {
         class: composeEditorClasses(),
         role: 'textbox',
@@ -160,6 +165,35 @@ function publishContent(currentEditor: Editor): void {
   if (serialized === lastSerializedContent) return
   lastSerializedContent = serialized
   emit('change', json)
+}
+
+/**
+ * Handles files dropped onto the editor.
+ *
+ * ProseMirror would otherwise insert an `img` pointing at `file://…`, which
+ * the app cannot load and which disappears on the next reload. Files are
+ * handed to the pane, which stores them as attachments first.
+ *
+ * @returns true when the event was consumed, so ProseMirror stops there.
+ */
+function handleFileDrop(event: DragEvent, view: EditorView): boolean {
+  const files = Array.from(event.dataTransfer?.files ?? [])
+  if (!files.length) return false
+  event.preventDefault()
+  // Put the caret where the drop happened so the insert lands in place.
+  const position = view.posAtCoords({ left: event.clientX, top: event.clientY })
+  if (position && editor.value) editor.value.chain().focus().setTextSelection(position.pos).run()
+  emit('requestFiles', files)
+  return true
+}
+
+/** Images copied from another app arrive as clipboard files, not text. */
+function handleFilePaste(event: ClipboardEvent): boolean {
+  const files = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith('image/'))
+  if (!files.length) return false
+  event.preventDefault()
+  emit('requestFiles', files)
+  return true
 }
 
 function focus(): void {

@@ -4,6 +4,7 @@ import AppIcon from './AppIcon.vue'
 import ActivityHeatmap from './ActivityHeatmap.vue'
 import EditorPane from './EditorPane.vue'
 import PromoteJournalDialog from './PromoteJournalDialog.vue'
+import ConfirmDialog from './ConfirmDialog.vue'
 import { useDocumentStore } from '../stores/document'
 import { useJournalTemplateStore } from '../stores/journalTemplates'
 import { useI18n } from '../i18n/useI18n'
@@ -34,6 +35,7 @@ const toast = ref('')
 const templateMenuOpen = ref(false)
 const promoteOpen = ref(false)
 const promoting = ref(false)
+const pendingDelete = ref<string | null>(null)
 let toastTimer: ReturnType<typeof setTimeout> | null = null
 
 const activity = computed(() => documentStore.activity)
@@ -82,6 +84,7 @@ watch(() => currentJournal.value?.documentId, () => {
 onMounted(() => {
   // Shared with the home page; a failed read only leaves the heatmap empty.
   void documentStore.refreshActivity()
+  void templateStore.load()
 })
 
 function templateName(template: JournalTemplate): string {
@@ -134,6 +137,17 @@ async function openJournal(id: string): Promise<void> {
   } finally {
     openingId.value = null
   }
+}
+
+async function confirmDelete(): Promise<void> {
+  const id = pendingDelete.value
+  pendingDelete.value = null
+  if (id) await deleteJournal(id)
+}
+
+/** Deleting is one click from the list, so it goes through a confirmation. */
+function askDelete(id: string): void {
+  pendingDelete.value = id
 }
 
 async function deleteJournal(id: string): Promise<void> {
@@ -316,7 +330,7 @@ onBeforeUnmount(() => {
               class="journal-delete"
               :disabled="deletingId === journal.id"
               :aria-label="t('journal.deleteAria', { title: journal.title })"
-              @click="deleteJournal(journal.id)"
+              @click="askDelete(journal.id)"
             >
               {{ deletingId === journal.id ? t('journal.deleting') : t('common.delete') }}
             </button>
@@ -329,6 +343,16 @@ onBeforeUnmount(() => {
         <strong>{{ t('journal.empty.title') }}</strong>
         <span>{{ t('journal.empty.body') }}</span>
       </div>
+
+      <ConfirmDialog
+        :open="pendingDelete !== null"
+        :title="t('library.context.delete')"
+        :description="t('library.confirmDeleteJournal', { name: journals.find((entry) => entry.id === pendingDelete)?.title ?? '' })"
+        :confirm-label="t('common.delete')"
+        danger
+        @close="pendingDelete = null"
+        @confirm="confirmDelete"
+      />
     </template>
 
     <template v-else>

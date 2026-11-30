@@ -21,6 +21,7 @@ const emit = defineEmits<{
   requestImage: []
   requestAttachment: []
   insertTable: []
+  requestFiles: [files: File[]]
   notify: [message: string]
   settingsChange: [settings: { foldHeadings: boolean; lineNumbers: boolean }]
 }>()
@@ -84,6 +85,7 @@ defineExpose({
         @request-image="emit('requestImage')"
         @request-attachment="emit('requestAttachment')"
         @insert-table="emit('insertTable')"
+        @request-files="emit('requestFiles', $event)"
         @settings-change="emit('settingsChange', $event)"
       />
       <TemplateStart

@@ -3,26 +3,41 @@ import type {
   CategorySavePayload,
   DocumentRecord,
   DocumentSavePayload,
+  DocumentSummary,
   JournalRecord,
   JournalSavePayload,
+  JournalSummary,
+  RecordKind,
+  RevisionSummary,
   SaveReceipt,
+  SearchHit,
+  TiptapDocument,
 } from '../../../shared/document'
+import { countDocumentCharacters, documentPlainText, searchSnippet } from '../../../shared/documentText'
 
 export interface DocumentRepository {
-  list(): Promise<DocumentRecord[]>
+  list(): Promise<DocumentSummary[]>
   get(id: string): Promise<DocumentRecord | null>
   save(payload: DocumentSavePayload): Promise<SaveReceipt>
   remove(id: string): Promise<void>
+  listDeleted(): Promise<DocumentSummary[]>
 }
 
 export interface KnowledgeRepository extends DocumentRepository {
   listCategories(): Promise<CategoryRecord[]>
   saveCategory(payload: CategorySavePayload): Promise<CategoryRecord>
   removeCategory(id: string): Promise<void>
-  listJournals(): Promise<JournalRecord[]>
+  reorderCategories(ids: string[]): Promise<CategoryRecord[]>
+  listJournals(): Promise<JournalSummary[]>
   getJournal(id: string): Promise<JournalRecord | null>
   saveJournal(payload: JournalSavePayload): Promise<SaveReceipt>
   removeJournal(id: string): Promise<void>
+  listDeletedJournals(): Promise<JournalSummary[]>
+  restore(kind: RecordKind, id: string): Promise<boolean>
+  purge(kind: RecordKind, id: string): Promise<void>
+  listRevisions(kind: RecordKind, id: string): Promise<RevisionSummary[]>
+  getRevision(kind: RecordKind, id: string, version: number): Promise<TiptapDocument | null>
+  search(query: string, limit?: number): Promise<SearchHit[]>
 }
 
 interface KnowledgeDatabaseV1 {
@@ -54,8 +69,16 @@ const EMPTY_DATABASE = (): KnowledgeDatabaseV2 => ({
 export class BrowserDocumentRepository implements KnowledgeRepository {
   constructor(private readonly storage: Storage = window.localStorage) {}
 
-  async list(): Promise<DocumentRecord[]> {
-    return activeRecords(this.readDatabase().documents).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  async list(): Promise<DocumentSummary[]> {
+    return activeRecords(this.readDatabase().documents).map(toDocumentSummary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  }
+
+  async listDeleted(): Promise<DocumentSummary[]> {
+    const database = this.readDatabase()
+    return Object.values(database.documents)
+      .filter((record) => record.deletedAt !== null)
+      .map((record) => toDocumentSummary(clone(record)))
+      .sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt)))
   }
 
   async get(id: string): Promise<DocumentRecord | null> {
@@ -110,7 +133,7 @@ export class BrowserDocumentRepository implements KnowledgeRepository {
   }
 
   async listCategories(): Promise<CategoryRecord[]> {
-    return activeRecords(this.readDatabase().categories).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    return activeRecords(this.readDatabase().categories).sort(compareCategories)
   }
 
   async saveCategory(payload: CategorySavePayload): Promise<CategoryRecord> {
@@ -124,6 +147,7 @@ export class BrowserDocumentRepository implements KnowledgeRepository {
     const record: CategoryRecord = {
       id,
       name,
+      order: payload.order ?? current?.order ?? nextCategoryOrder(database.categories),
       createdAt: current?.createdAt ?? now,
       updatedAt: now,
       deletedAt: null,
@@ -131,6 +155,22 @@ export class BrowserDocumentRepository implements KnowledgeRepository {
     database.categories[id] = record
     this.writeDatabase(database)
     return clone(record)
+  }
+
+  async reorderCategories(ids: string[]): Promise<CategoryRecord[]> {
+    const database = this.readDatabase()
+    const now = new Date().toISOString()
+    const seen = new Set<string>()
+    let position = 0
+    for (const id of ids) {
+      const current = database.categories[id]
+      if (!current || current.deletedAt !== null || seen.has(id)) continue
+      seen.add(id)
+      database.categories[id] = { ...current, order: position, updatedAt: now }
+      position += 1
+    }
+    this.writeDatabase(database)
+    return activeRecords(database.categories).sort(compareCategories)
   }
 
   async removeCategory(id: string): Promise<void> {
@@ -156,8 +196,16 @@ export class BrowserDocumentRepository implements KnowledgeRepository {
     this.writeDatabase(database)
   }
 
-  async listJournals(): Promise<JournalRecord[]> {
-    return activeRecords(this.readDatabase().journalEntries).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  async listJournals(): Promise<JournalSummary[]> {
+    return activeRecords(this.readDatabase().journalEntries).map(toJournalSummary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  }
+
+  async listDeletedJournals(): Promise<JournalSummary[]> {
+    const database = this.readDatabase()
+    return Object.values(database.journalEntries)
+      .filter((record) => record.deletedAt !== null)
+      .map((record) => toJournalSummary(clone(record)))
+      .sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt)))
   }
 
   async getJournal(id: string): Promise<JournalRecord | null> {
@@ -208,6 +256,74 @@ export class BrowserDocumentRepository implements KnowledgeRepository {
       deletedAt: now,
     }
     this.writeDatabase(database)
+  }
+
+  async restore(kind: RecordKind, id: string): Promise<boolean> {
+    const database = this.readDatabase()
+    const collection = kind === 'document' ? database.documents : database.journalEntries
+    const current = collection[id]
+    if (!current || current.deletedAt === null) return false
+    const now = new Date().toISOString()
+    collection[id] = { ...current, version: current.version + 1, updatedAt: now, deletedAt: null }
+    this.writeDatabase(database)
+    return true
+  }
+
+  async purge(kind: RecordKind, id: string): Promise<void> {
+    const database = this.readDatabase()
+    const collection = kind === 'document' ? database.documents : database.journalEntries
+    const current = collection[id]
+    if (!current || current.deletedAt === null) return
+    delete collection[id]
+    this.writeDatabase(database)
+  }
+
+  /** Browser mode keeps no history; the version list is always empty. */
+  async listRevisions(_kind: RecordKind, _id: string): Promise<RevisionSummary[]> {
+    return []
+  }
+
+  async getRevision(_kind: RecordKind, _id: string, _version: number): Promise<TiptapDocument | null> {
+    return null
+  }
+
+  async search(query: string, limit = 40): Promise<SearchHit[]> {
+    const needle = query.trim().toLocaleLowerCase('zh-CN')
+    if (!needle) return []
+    const database = this.readDatabase()
+    const hits: SearchHit[] = []
+    for (const document of Object.values(database.documents)) {
+      if (document.deletedAt !== null) continue
+      const text = documentPlainText(document.content)
+      const matchedTitle = document.title.toLocaleLowerCase('zh-CN').includes(needle)
+        || document.tags.some((tag) => tag.toLocaleLowerCase('zh-CN').includes(needle))
+      const snippet = searchSnippet(text, needle)
+      if (!matchedTitle && snippet === null) continue
+      hits.push({
+        id: document.id,
+        kind: 'document',
+        title: document.title,
+        snippet: snippet ?? '',
+        matchedTitle,
+        updatedAt: document.updatedAt,
+      })
+    }
+    for (const journal of Object.values(database.journalEntries)) {
+      if (journal.deletedAt !== null) continue
+      const text = documentPlainText(journal.content)
+      const matchedTitle = journal.title.toLocaleLowerCase('zh-CN').includes(needle)
+      const snippet = searchSnippet(text, needle)
+      if (!matchedTitle && snippet === null) continue
+      hits.push({
+        id: journal.id,
+        kind: 'journal',
+        title: journal.title,
+        snippet: snippet ?? '',
+        matchedTitle,
+        updatedAt: journal.updatedAt,
+      })
+    }
+    return hits.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, Math.max(1, limit))
   }
 
   private readDatabase(): KnowledgeDatabaseV2 {
@@ -263,6 +379,40 @@ export class BrowserDocumentRepository implements KnowledgeRepository {
 
 function activeRecords<T extends { id: string; deletedAt: string | null }>(records: Record<string, T>): T[] {
   return Object.values(records).filter((record) => record.deletedAt === null).map(clone)
+}
+
+function toDocumentSummary(record: DocumentRecord): DocumentSummary {
+  const { content, ...metadata } = record
+  return {
+    ...metadata,
+    characters: countDocumentCharacters(content),
+    excerpt: documentPlainText(content).slice(0, 120),
+  }
+}
+
+function toJournalSummary(record: JournalRecord): JournalSummary {
+  const { content, ...metadata } = record
+  return {
+    ...metadata,
+    characters: countDocumentCharacters(content),
+    excerpt: documentPlainText(content).slice(0, 120),
+  }
+}
+
+function compareCategories(left: CategoryRecord, right: CategoryRecord): number {
+  const leftOrder = left.order ?? Number.MAX_SAFE_INTEGER
+  const rightOrder = right.order ?? Number.MAX_SAFE_INTEGER
+  if (leftOrder !== rightOrder) return leftOrder - rightOrder
+  return left.createdAt.localeCompare(right.createdAt)
+}
+
+function nextCategoryOrder(categories: Record<string, CategoryRecord>): number {
+  let highest = -1
+  for (const category of Object.values(categories)) {
+    if (category.deletedAt !== null) continue
+    if (typeof category.order === 'number') highest = Math.max(highest, category.order)
+  }
+  return highest + 1
 }
 
 function isDocumentRecord(value: unknown): value is DocumentRecord {

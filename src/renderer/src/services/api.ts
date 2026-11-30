@@ -1,6 +1,7 @@
 import type { ShizhiApi } from '../../../shared/api'
 import { detectDesktopPlatform } from '../../../shared/platform'
 import type { AttachmentReference, DocumentRecord, DocumentSavePayload, SaveReceipt } from '../../../shared/document'
+import { documentToPlainMarkdown } from '../../../shared/documentText'
 import {
   buildAiChatRequest,
   DEFAULT_AI_CONFIG,
@@ -29,6 +30,8 @@ const SETTINGS_KEY = 'shizhi.app-settings'
 const ACTIVITY_KEY = 'shizhi.activity'
 const AI_CONFIG_KEY = 'shizhi.ai-config'
 const AI_EVENT = 'shizhi:ai-event'
+const BROWSER_CONVERSATIONS_KEY = 'shizhi.ai-conversations'
+const BROWSER_TEMPLATES_KEY = 'shizhi.journal-templates.v1'
 
 const browserApi: ShizhiApi = {
   platform: detectDesktopPlatform(navigator.platform, navigator.userAgent),
@@ -37,17 +40,31 @@ const browserApi: ShizhiApi = {
     get: (id) => browserRepository.get(id),
     save: (payload) => browserRepository.save(payload),
     remove: (id) => browserRepository.remove(id),
+    listDeleted: () => browserRepository.listDeleted(),
   },
   categories: {
     list: () => browserRepository.listCategories(),
     save: (payload) => browserRepository.saveCategory(payload),
     remove: (id) => browserRepository.removeCategory(id),
+    reorder: (ids) => browserRepository.reorderCategories(ids),
   },
   journals: {
     list: () => browserRepository.listJournals(),
     get: (id) => browserRepository.getJournal(id),
     save: (payload) => browserRepository.saveJournal(payload),
     remove: (id) => browserRepository.removeJournal(id),
+    listDeleted: () => browserRepository.listDeletedJournals(),
+  },
+  trash: {
+    restore: (kind, id) => browserRepository.restore(kind, id),
+    purge: (kind, id) => browserRepository.purge(kind, id),
+  },
+  history: {
+    list: (kind, id) => browserRepository.listRevisions(kind, id),
+    get: (kind, id, version) => browserRepository.getRevision(kind, id, version),
+  },
+  search: {
+    query: (text, limit) => browserRepository.search(text, limit),
   },
   attachments: {
     pickImages: () => pickBrowserFiles('image/*'),
@@ -59,6 +76,18 @@ const browserApi: ShizhiApi = {
       size: bytes.byteLength,
       url: `shizhi-attachment://${encodeURIComponent(name)}`,
     }),
+    addBytes: async ({ bytes, name, mimeType }) => ({
+      id: crypto.randomUUID(),
+      name,
+      mimeType,
+      size: bytes.byteLength,
+      url: `shizhi-attachment://${encodeURIComponent(name)}`,
+    }),
+    // Browser mode cannot hand a file to the OS; the URL opens in a tab.
+    open: async (url) => {
+      window.open(url, '_blank', 'noopener,noreferrer')
+    },
+    saveAs: async () => ({ saved: false }),
   },
   imports: {
     pick: async () => ({ canceled: true, documents: [], failures: [], skipped: [] }),
@@ -94,6 +123,34 @@ const browserApi: ShizhiApi = {
     },
     onNavigate: () => () => undefined,
   },
+  export: {
+    documentMarkdown: async (id) => {
+      const record = await browserRepository.get(id)
+      if (!record) return { saved: false }
+      const markdown = documentToPlainMarkdown(record.content)
+      downloadText(`${record.title || 'document'}.md`, markdown)
+      return { saved: true }
+    },
+    journalMarkdown: async (id) => {
+      const record = await browserRepository.getJournal(id)
+      if (!record) return { saved: false }
+      const markdown = documentToPlainMarkdown(record.content)
+      downloadText(`${record.title || 'journal'}.md`, markdown)
+      return { saved: true }
+    },
+    // PDF printing needs the desktop shell.
+    pdf: async () => ({ saved: false }),
+  },
+  backup: {
+    export: async () => ({
+      saved: false,
+      path: '备份需要桌面版',
+    }),
+    import: async () => ({ saved: false }),
+    list: async () => [],
+    create: async () => null,
+    openFolder: async () => undefined,
+  },
   update: {
     check: async (feedUrl) => ({
       status: normalizeFeedUrl(feedUrl) ? 'error' : 'not-configured',
@@ -123,6 +180,28 @@ const browserApi: ShizhiApi = {
       return () => window.removeEventListener(AI_EVENT, listener)
     },
     onDocumentsChanged: () => () => undefined,
+    // Browser mode keeps conversations and templates in localStorage, so the
+    // desktop-shaped bridge must not silently drop them.
+    loadConversations: async () => {
+      try {
+        return JSON.parse(localStorage.getItem(BROWSER_CONVERSATIONS_KEY) ?? '[]')
+      } catch {
+        return []
+      }
+    },
+    saveConversations: async (data) => {
+      localStorage.setItem(BROWSER_CONVERSATIONS_KEY, JSON.stringify(data))
+    },
+    loadTemplates: async () => {
+      try {
+        return JSON.parse(localStorage.getItem(BROWSER_TEMPLATES_KEY) ?? '[]')
+      } catch {
+        return []
+      }
+    },
+    saveTemplates: async (data) => {
+      localStorage.setItem(BROWSER_TEMPLATES_KEY, JSON.stringify(data))
+    },
   },
   workspace: {
     pick: async () => null,
@@ -313,6 +392,16 @@ function downloadJson(payload: unknown): void {
   const anchor = document.createElement('a')
   anchor.href = url
   anchor.download = 'shizhi-export.json'
+  anchor.click()
+  URL.revokeObjectURL(url)
+}
+
+function downloadText(name: string, contents: string): void {
+  const blob = new Blob([contents], { type: 'text/markdown;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = name
   anchor.click()
   URL.revokeObjectURL(url)
 }

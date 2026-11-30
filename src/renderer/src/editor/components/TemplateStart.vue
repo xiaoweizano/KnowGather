@@ -52,6 +52,10 @@ watch(() => props.editor, (editor, previous) => {
 
 onBeforeUnmount(() => props.editor?.off('update', syncEmpty))
 
+// Templates live in the data folder; the first editor opened in a session
+// triggers the read, and later opens reuse it.
+void templateStore.load()
+
 const visible = computed(() => Boolean(props.editor) && empty.value)
 watch(visible, (shown) => emit('visibility', shown), { immediate: true })
 

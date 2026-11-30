@@ -1,4 +1,4 @@
-import type { CategoryRecord, DocumentRecord, JournalRecord } from '../../../shared/document'
+import type { CategoryRecord, DocumentSummary, JournalSummary } from '../../../shared/document'
 import { translate } from '../i18n'
 import type { KnowledgeEntry } from './knowledgeView'
 
@@ -27,8 +27,8 @@ export type CategoryDraftValidation =
  */
 export function buildKnowledgeCategoryTree(
   categories: readonly CategoryRecord[],
-  documents: readonly DocumentRecord[],
-  journals: readonly JournalRecord[] = [],
+  documents: readonly DocumentSummary[],
+  journals: readonly JournalSummary[] = [],
 ): KnowledgeCategoryNode[] {
   const records = [...documents, ...journals]
   const countFor = (categoryId: string | null): number =>

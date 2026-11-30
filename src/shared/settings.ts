@@ -34,6 +34,10 @@ export interface AppSettings {
   aiMaxSteps: number
   /** Default timeout for `run_command`. */
   commandTimeoutMs: number
+  /** Whether the rolling data snapshot is written automatically. */
+  autoBackup: boolean
+  /** Days between automatic snapshots (and how many are kept). */
+  backupIntervalDays: number
 }
 
 export type AppSettingsPatch = Partial<AppSettings>
@@ -51,7 +55,12 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   workspaceRoot: '',
   aiMaxSteps: DEFAULT_AI_MAX_STEPS,
   commandTimeoutMs: DEFAULT_COMMAND_TIMEOUT_MS,
+  autoBackup: true,
+  backupIntervalDays: 1,
 }
+
+export const MIN_BACKUP_INTERVAL_DAYS = 1
+export const MAX_BACKUP_INTERVAL_DAYS = 30
 
 export interface AppInfo {
   version: string
@@ -79,6 +88,26 @@ export interface ActivityPayload {
 }
 
 export type UpdateStatus = 'up-to-date' | 'available' | 'not-configured' | 'error'
+
+/** One automatic snapshot on disk. */
+export interface BackupInfo {
+  /** Directory name, also the timestamp of the snapshot. */
+  name: string
+  createdAt: string
+  documents: number
+  journals: number
+  /** Bytes occupied by the snapshot's database files (attachments excluded). */
+  size: number
+}
+
+/** Result of a manual backup or a restore. */
+export interface BackupResult {
+  saved: boolean
+  path?: string
+  /** Attachments written into the archive. */
+  attachments?: number
+  restored?: { documents: number; journals: number; categories: number; attachments: number }
+}
 
 export interface UpdateCheckResult {
   status: UpdateStatus
@@ -109,6 +138,13 @@ export function normalizeAppSettings(input: unknown): AppSettings {
     workspaceRoot: normalizeWorkspaceRoot(candidate.workspaceRoot),
     aiMaxSteps: Math.round(clampSetting(candidate.aiMaxSteps, MIN_AI_MAX_STEPS, MAX_AI_MAX_STEPS, DEFAULT_AI_MAX_STEPS)),
     commandTimeoutMs: Math.round(clampSetting(candidate.commandTimeoutMs, MIN_COMMAND_TIMEOUT_MS, MAX_COMMAND_TIMEOUT_MS, DEFAULT_COMMAND_TIMEOUT_MS)),
+    autoBackup: candidate.autoBackup !== false,
+    backupIntervalDays: Math.round(clampSetting(
+      candidate.backupIntervalDays,
+      MIN_BACKUP_INTERVAL_DAYS,
+      MAX_BACKUP_INTERVAL_DAYS,
+      DEFAULT_APP_SETTINGS.backupIntervalDays,
+    )),
   }
 }
 
@@ -119,7 +155,7 @@ export function validateAppSettingsPatch(value: unknown): AppSettingsPatch {
     if (value.locale !== 'zh-CN' && value.locale !== 'en-US') throw new TypeError('Invalid locale')
     patch.locale = value.locale
   }
-  for (const key of ['autoLaunch', 'silentStart', 'hideFromTaskbar', 'minimizeToTray', 'closeToTray', 'autoCheckUpdates'] as const) {
+  for (const key of ['autoLaunch', 'silentStart', 'hideFromTaskbar', 'minimizeToTray', 'closeToTray', 'autoCheckUpdates', 'autoBackup'] as const) {
     if (key in value) {
       if (typeof value[key] !== 'boolean') throw new TypeError(`Invalid ${key}`)
       patch[key] = value[key]
@@ -136,7 +172,7 @@ export function validateAppSettingsPatch(value: unknown): AppSettingsPatch {
     if (typeof value.workspaceRoot !== 'string') throw new TypeError('Invalid workspace root')
     patch.workspaceRoot = normalizeWorkspaceRoot(value.workspaceRoot)
   }
-  for (const key of ['aiMaxSteps', 'commandTimeoutMs'] as const) {
+  for (const key of ['aiMaxSteps', 'commandTimeoutMs', 'backupIntervalDays'] as const) {
     if (key in value) {
       if (typeof value[key] !== 'number' || !Number.isFinite(value[key])) throw new TypeError(`Invalid ${key}`)
       patch[key] = value[key]

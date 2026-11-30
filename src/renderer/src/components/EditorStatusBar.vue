@@ -8,6 +8,9 @@ import { useI18n } from '../i18n/useI18n'
 const documentStore = useDocumentStore()
 const ui = useUiStore()
 const { t } = useI18n()
+// Emitting (instead of reaching into the pane) keeps the status bar usable by
+// the journal page, which shows the same controls but has its own editor.
+const emit = defineEmits<{ find: [] }>()
 const words = computed(() => documentStore.wordCount)
 const readingMinutes = computed(() => Math.max(1, Math.ceil(words.value / 360)))
 
@@ -39,6 +42,9 @@ const saveTone = computed(() => {
     </div>
 
     <div class="status-right">
+      <button type="button" class="status-icon" :title="t('find.aria')" :aria-label="t('find.aria')" @click="emit('find')">
+        <AppIcon name="search" :size="16" />
+      </button>
       <button
         type="button"
         class="status-icon"

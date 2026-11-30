@@ -210,9 +210,10 @@ function commandOf(input: unknown): string {
  * Drops the oldest tool results once the conversation outgrows its budget.
  *
  * Tool results are the part that grows without bound (a directory listing per
- * step adds up fast). The model only needs recent ones to keep going; old ones
- * are replaced in place so the message structure — which providers validate —
- * stays intact.
+ * step adds up fast). The model only needs recent ones to keep going; old
+ * results are replaced in place rather than removed, because providers
+ * validate that every `tool_use` is answered — deleting the result would break
+ * the conversation, replacing its text does not.
  */
 function pruneResults(messages: AiMessage[]): void {
   let total = 0
@@ -223,6 +224,7 @@ function pruneResults(messages: AiMessage[]): void {
   }
   if (total <= MAX_RUN_OUTPUT_CHARS) return
   for (const message of messages) {
+    if (total <= MAX_RUN_OUTPUT_CHARS) return
     for (const block of message.blocks) {
       if (total <= MAX_RUN_OUTPUT_CHARS) return
       if (block.type !== 'tool_result' || block.content.startsWith('[已省略')) continue

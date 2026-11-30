@@ -32,7 +32,12 @@ import {
   type AppCommandId,
   type ShortcutMap,
 } from '../app/shortcuts'
-import type { UpdateCheckResult } from '../../../shared/settings'
+import {
+  MAX_BACKUP_INTERVAL_DAYS,
+  MIN_BACKUP_INTERVAL_DAYS,
+  type BackupInfo,
+  type UpdateCheckResult,
+} from '../../../shared/settings'
 
 const ui = useUiStore()
 const documentStore = useDocumentStore()
@@ -159,6 +164,100 @@ async function exportAll(): Promise<void> {
   } finally {
     exportBusy.value = false
   }
+}
+
+/* ------------------------------------------------------------- backups */
+
+const backupBusy = ref(false)
+const backupMessage = ref<string | null>(null)
+const snapshots = ref<BackupInfo[]>([])
+
+const snapshotLabels = computed(() => snapshots.value.map((snapshot) => ({
+  name: snapshot.name,
+  date: new Date(snapshot.createdAt).toLocaleString(locale.value, {
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+  }),
+  meta: t('backup.snapshotMeta', {
+    date: '',
+    documents: snapshot.documents,
+    journals: snapshot.journals,
+    size: formatBytes(snapshot.size),
+  }).replace(/^\s*·\s*/, ''),
+})))
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
+async function refreshSnapshots(): Promise<void> {
+  snapshots.value = await settingsStore.listSnapshots()
+}
+
+async function exportBackup(): Promise<void> {
+  if (backupBusy.value) return
+  backupBusy.value = true
+  backupMessage.value = null
+  try {
+    // The archive is built from what is on disk; unsaved edits are flushed so
+    // the backup matches what the user sees.
+    await documentStore.saveNow()
+    await documentStore.saveJournalNow()
+    const result = await settingsStore.exportBackup()
+    backupMessage.value = result.saved
+      ? t('backup.exported', { path: result.path ?? '', attachments: result.attachments ?? 0 })
+      : t('export.canceled')
+  } catch (cause) {
+    backupMessage.value = t('backup.failed', { message: messageOf(cause) })
+  } finally {
+    backupBusy.value = false
+  }
+}
+
+async function importBackup(): Promise<void> {
+  if (backupBusy.value) return
+  backupBusy.value = true
+  backupMessage.value = null
+  try {
+    const result = await settingsStore.importBackup()
+    if (!result.saved) {
+      backupMessage.value = t('export.canceled')
+      return
+    }
+    const restored = result.restored
+    if (!restored) return
+    if (!restored.documents && !restored.journals && !restored.categories) {
+      backupMessage.value = t('backup.importEmpty')
+      return
+    }
+    backupMessage.value = t('backup.imported', { ...restored })
+    await documentStore.refreshLists()
+    await documentStore.refreshActivity()
+  } catch (cause) {
+    backupMessage.value = t('backup.failed', { message: messageOf(cause) })
+  } finally {
+    backupBusy.value = false
+  }
+}
+
+async function createSnapshot(): Promise<void> {
+  if (backupBusy.value) return
+  backupBusy.value = true
+  backupMessage.value = null
+  try {
+    const snapshot = await settingsStore.createSnapshot()
+    await refreshSnapshots()
+    backupMessage.value = snapshot ? t('backup.created', { name: snapshot.name }) : null
+  } catch (cause) {
+    backupMessage.value = t('backup.failed', { message: messageOf(cause) })
+  } finally {
+    backupBusy.value = false
+  }
+}
+
+function messageOf(cause: unknown): string {
+  return cause instanceof Error && cause.message ? cause.message : String(cause)
 }
 
 async function pickCompanionImage(): Promise<void> {
@@ -1105,15 +1204,82 @@ function testFailureText(result: { message?: string; code?: AiTestFailureCode })
             <button type="button" class="settings-small" @click="settingsStore.openDataFolder()">{{ t('settings.openDataFolder') }}</button>
           </div>
 
-          <div class="settings-row">
-            <div class="settings-copy">
-              <strong>{{ t('settings.exportAll') }}</strong>
-              <small>{{ t('settings.exportHint') }}</small>
+          <div class="settings-sect">
+            <div class="sect-head"><h2>{{ t('backup.title') }}</h2></div>
+            <div class="sect-rows">
+              <div class="settings-row">
+                <div class="settings-copy">
+                  <strong>{{ t('backup.export') }}</strong>
+                  <small>{{ t('backup.exportHint') }}</small>
+                </div>
+                <button type="button" class="settings-small primary" :disabled="backupBusy" @click="exportBackup">
+                  {{ backupBusy ? t('settings.exporting') : t('backup.export') }}
+                </button>
+              </div>
+
+              <div class="settings-row">
+                <div class="settings-copy">
+                  <strong>{{ t('backup.import') }}</strong>
+                  <small>{{ t('backup.importHint') }}</small>
+                </div>
+                <button type="button" class="settings-small" :disabled="backupBusy" @click="importBackup">
+                  {{ t('backup.import') }}
+                </button>
+              </div>
+
+              <div class="settings-row">
+                <div class="settings-copy">
+                  <strong>{{ t('backup.auto') }}</strong>
+                  <small>{{ t('backup.autoHint') }}</small>
+                </div>
+                <button
+                  type="button"
+                  class="toggle"
+                  role="switch"
+                  :aria-checked="settings.autoBackup"
+                  :class="{ on: settings.autoBackup }"
+                  @click="updateSetting('autoBackup', !settings.autoBackup)"
+                ><span /></button>
+              </div>
+
+              <div class="settings-row">
+                <div class="settings-copy">
+                  <strong>{{ t('backup.interval') }}</strong>
+                  <small>{{ t('backup.intervalHint') }} · {{ settings.backupIntervalDays }}{{ t('settings.daysUnit') }}</small>
+                </div>
+                <input
+                  class="settings-range"
+                  type="range"
+                  :min="MIN_BACKUP_INTERVAL_DAYS"
+                  :max="MAX_BACKUP_INTERVAL_DAYS"
+                  step="1"
+                  :value="settings.backupIntervalDays"
+                  :disabled="!settings.autoBackup"
+                  @input="updateSetting('backupIntervalDays', Number(($event.target as HTMLInputElement).value))"
+                />
+              </div>
+
+              <div class="settings-row stacked">
+                <div class="settings-copy">
+                  <strong>{{ t('backup.snapshots') }}</strong>
+                  <small>{{ snapshots.length ? t('backup.snapshotMeta', { date: snapshotLabels[0]?.date ?? '', documents: snapshots[0]?.documents ?? 0, journals: snapshots[0]?.journals ?? 0, size: snapshotLabels[0]?.size ?? '' }) : t('backup.snapshotsEmpty') }}</small>
+                </div>
+                <ul v-if="snapshotLabels.length" class="backup-list">
+                  <li v-for="snapshot in snapshotLabels" :key="snapshot.name">
+                    <span>{{ snapshot.date }}</span>
+                    <small>{{ snapshot.meta }}</small>
+                  </li>
+                </ul>
+                <div class="settings-inline">
+                  <button type="button" class="settings-small" :disabled="backupBusy" @click="createSnapshot">{{ t('backup.createNow') }}</button>
+                  <button type="button" class="settings-small" @click="settingsStore.openBackupFolder()">{{ t('backup.openFolder') }}</button>
+                </div>
+              </div>
+
+              <p v-if="backupMessage" class="settings-note">{{ backupMessage }}</p>
             </div>
-            <button type="button" class="settings-small" :disabled="exportBusy" @click="exportAll">
-              {{ exportBusy ? t('settings.exporting') : t('settings.exportAll') }}
-            </button>
           </div>
+
           <p v-if="actionMessage" class="settings-note">{{ actionMessage }}</p>
             </div>
           </div>

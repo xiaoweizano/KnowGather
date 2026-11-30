@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import type { Editor } from '@tiptap/core'
 import NavigationRail from '../components/NavigationRail.vue'
 import ResourceSidebar from '../components/ResourceSidebar.vue'
 import EditorWorkspace from '../components/EditorWorkspace.vue'
@@ -7,6 +8,7 @@ import JournalPage from '../components/JournalPage.vue'
 import HomePage from '../components/HomePage.vue'
 import AssistantPage from '../components/AssistantPage.vue'
 import SettingsPage from '../components/SettingsPage.vue'
+import TrashPage from '../components/TrashPage.vue'
 import ColumnResizer from '../components/ColumnResizer.vue'
 import ImportDialog from '../components/ImportDialog.vue'
 import AppIcon from '../components/AppIcon.vue'
@@ -47,6 +49,9 @@ const importing = ref(false)
 const importDefaultCategory = ref<string | null>(null)
 const importAllowMerge = ref(false)
 const importDialog = ref<{ showResult: (outcome: ImportOutcome) => void } | null>(null)
+// The open editor instance, exposed by EditorPane. Folding shortcuts and the
+// export/PDF actions both need it.
+const editorPane = ref<{ getEditor: () => Editor | null } | null>(null)
 let disposeCloseRequest: (() => void) | null = null
 
 const viewState = computed(() => resolveDocumentViewState({
@@ -129,6 +134,18 @@ function handleAppShortcut(event: KeyboardEvent): void {
       void documentStore.saveJournalNow()
       showPageToast(t('common.saved'))
       break
+    case 'fold-all':
+    case 'unfold-all': {
+      // Folding lives on the editor instance, which only exists while a
+      // document is open; elsewhere the shortcut is a no-op rather than an
+      // error, because the binding is global.
+      const instance = editorPane.value?.getEditor()
+      if (!instance) break
+      event.preventDefault()
+      if (command === 'fold-all') instance.commands.foldAllHeadings()
+      else instance.commands.unfoldAllHeadings()
+      break
+    }
     default:
       break
   }
@@ -178,6 +195,13 @@ async function handleOpenDocumentFromJournal(id: string): Promise<void> {
   }
   activeNavigation.value = 'library'
   await documentStore.selectDocument(id)
+}
+
+/** Opens a record restored from the trash in its usual place. */
+async function handleTrashOpen(kind: 'document' | 'journal', id: string): Promise<void> {
+  if (kind === 'document') return handleHomeOpenDocument(id)
+  activeNavigation.value = 'journal'
+  await documentStore.selectJournal(id)
 }
 
 function openImportDialog(categoryId: string | null = null, options: { allowMerge?: boolean } = {}): void {
@@ -309,6 +333,13 @@ onBeforeUnmount(() => {
 
     <SettingsPage v-else-if="activePage.page === 'settings'" class="page-pane" />
 
+    <TrashPage
+      v-else-if="activePage.page === 'trash'"
+      class="page-pane"
+      @notify="showPageToast"
+      @open="handleTrashOpen"
+    />
+
     <template v-else-if="activePage.page === 'library'">
       <ResourceSidebar
         v-if="!documentStore.currentJournal"
@@ -331,6 +362,7 @@ onBeforeUnmount(() => {
       <EditorWorkspace
         v-if="!documentStore.currentJournal && viewState === 'editor' && documentStore.current"
         :key="documentStore.current.id"
+        ref="editorPane"
         :document="documentStore.current"
       />
 

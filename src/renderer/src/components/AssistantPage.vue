@@ -6,10 +6,13 @@ import ToolCallCard from './ai/ToolCallCard.vue'
 import ApprovalCard from './ai/ApprovalCard.vue'
 import WorkbenchPanel from './ai/WorkbenchPanel.vue'
 import { useAiStore, type AiApprovalItem, type AiToolCallView } from '../stores/ai'
+import { MAX_AI_CONTEXT_CHARS, type AiDocumentContext } from '../../../shared/ai'
+import { documentToPlainMarkdown } from '../../../shared/documentText'
 import { useDocumentStore } from '../stores/document'
 import { useI18n } from '../i18n/useI18n'
 import { formatKnowledgeUpdatedAt } from '../app/knowledgeView'
 import { insertAiReplyIntoDocument, markdownToDocument } from '../app/assistantInsert'
+import { renderAssistantMarkdown } from '../app/assistantMarkdown'
 
 const emit = defineEmits<{ goToSettings: []; notify: [message: string] }>()
 
@@ -26,6 +29,9 @@ const copiedId = ref<string | null>(null)
 // reread something. The flag turns off when they leave the bottom and back on
 // when they return.
 const follow = ref(true)
+// Whether the next message carries the open document as context.
+const includeDocument = ref(true)
+const contextAvailable = computed(() => Boolean(documentStore.currentJournal || documentStore.current))
 
 const canSend = computed(() => draft.value.trim().length > 0 && !ai.streaming && ai.configured)
 const history = computed(() => [...ai.conversations]
@@ -44,6 +50,7 @@ function decideApproval(call: AiToolCallView, decision: 'allow' | 'deny', rememb
 
 onMounted(() => {
   void ai.loadConfig()
+  void ai.loadConversations()
   autoResize()
 })
 
@@ -102,8 +109,37 @@ async function submit(): Promise<void> {
   follow.value = true
   await nextTick()
   autoResize()
-  await ai.send(text)
+  const attached = includeDocument.value ? documentContext() : undefined
+  await ai.send(text, attached)
   scrollToBottom()
+}
+
+/**
+ * Snapshot of the document the user is looking at.
+ *
+ * Journals take priority: the journal page is the daily surface, and the
+ * editor page never has both open at once. A very long document is trimmed to
+ * the request's budget rather than rejected.
+ */
+function documentContext(): AiDocumentContext | undefined {
+  const journal = documentStore.currentJournal
+  const document = journal ?? documentStore.current
+  if (!document) return undefined
+  const markdown = documentToPlainMarkdown(document.content).slice(0, MAX_AI_CONTEXT_CHARS)
+  return {
+    kind: journal ? 'journal' : 'document',
+    title: document.title,
+    markdown,
+  }
+}
+
+/**
+ * Markdown is rendered once per turn. During streaming the partial text is
+ * still shown as plain text — a half-written table would flash as garbage —
+ * so formatting only appears once the turn is finished.
+ */
+function renderedTurn(content: string): string {
+  return renderAssistantMarkdown(content)
 }
 
 async function copyReply(content: string, id: string): Promise<void> {
@@ -230,7 +266,7 @@ function timeLabel(value: string): string {
               <AppIcon :name="turn.role === 'user' ? 'users' : 'sparkles'" :size="14" />
             </span>
             <div class="turn-body">
-              <p v-if="turn.content" class="turn-text">{{ turn.content }}</p>
+              <div v-if="turn.content" class="turn-text turn-markdown" v-html="renderedTurn(turn.content)" />
               <p v-else-if="turn.status === 'streaming' && !turn.toolCalls.length" class="turn-thinking">
                 {{ t('assistant.thinking') }}
               </p>
@@ -266,15 +302,29 @@ function timeLabel(value: string): string {
       </div>
 
       <footer v-if="ai.configured" class="assistant-composer">
-        <textarea
-          ref="input"
-          v-model="draft"
-          rows="1"
-          :placeholder="t('assistant.placeholder')"
-          :disabled="ai.streaming"
-          @input="autoResize"
-          @keydown="handleKeydown"
-        />
+        <div class="composer-stack">
+          <button
+            v-if="contextAvailable && !ai.streaming"
+            type="button"
+            class="context-toggle"
+            :class="{ active: includeDocument }"
+            :aria-pressed="includeDocument"
+            :title="includeDocument ? t('assistant.useDocumentOn') : t('assistant.useDocument')"
+            @click="includeDocument = !includeDocument"
+          >
+            <AppIcon name="file" :size="12" />
+            {{ includeDocument ? t('assistant.useDocumentOn') : t('assistant.useDocument') }}
+          </button>
+          <textarea
+            ref="input"
+            v-model="draft"
+            rows="1"
+            :placeholder="t('assistant.placeholder')"
+            :disabled="ai.streaming"
+            @input="autoResize"
+            @keydown="handleKeydown"
+          />
+        </div>
         <button
           v-if="ai.streaming"
           type="button"
@@ -589,6 +639,101 @@ function timeLabel(value: string): string {
   word-break: break-word;
 }
 
+/* Rendered Markdown owns its own block layout, so the paragraph's pre-wrap
+   must not leak in; lists and headings bring their own spacing. */
+.turn-markdown {
+  white-space: normal;
+}
+
+.turn-markdown :deep(p) {
+  margin: 0 0 6px;
+}
+
+.turn-markdown :deep(p:last-child),
+.turn-markdown :deep(ul:last-child),
+.turn-markdown :deep(ol:last-child),
+.turn-markdown :deep(pre:last-child) {
+  margin-bottom: 0;
+}
+
+.turn-markdown :deep(h1),
+.turn-markdown :deep(h2),
+.turn-markdown :deep(h3),
+.turn-markdown :deep(h4) {
+  margin: 10px 0 6px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.turn-markdown :deep(h1) { font-size: 15px; }
+.turn-markdown :deep(h2) { font-size: 14px; }
+.turn-markdown :deep(h3),
+.turn-markdown :deep(h4) { font-size: 13px; }
+
+.turn-markdown :deep(ul),
+.turn-markdown :deep(ol) {
+  margin: 0 0 6px;
+  padding-left: 18px;
+}
+
+.turn-markdown :deep(li) {
+  margin: 2px 0;
+}
+
+.turn-markdown :deep(code) {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--panel-muted);
+  font-family: var(--editor-code-font, monospace);
+  font-size: 0.95em;
+}
+
+.turn-markdown :deep(.md-code) {
+  margin: 6px 0;
+  padding: 8px 10px;
+  overflow-x: auto;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: var(--panel-muted);
+}
+
+.turn-markdown :deep(.md-code code) {
+  padding: 0;
+  background: transparent;
+}
+
+.turn-markdown :deep(blockquote) {
+  margin: 6px 0;
+  padding-left: 10px;
+  border-left: 3px solid var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.turn-markdown :deep(table) {
+  width: 100%;
+  margin: 6px 0;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.turn-markdown :deep(th),
+.turn-markdown :deep(td) {
+  padding: 4px 7px;
+  border: 1px solid var(--border-soft);
+  text-align: left;
+}
+
+.turn-markdown :deep(a) {
+  color: var(--accent-strong);
+  text-decoration: underline;
+}
+
+.turn-markdown :deep(hr) {
+  margin: 10px 0;
+  border: 0;
+  border-top: 1px solid var(--border-soft);
+}
+
 .turn-tools {
   display: flex;
   flex-direction: column;
@@ -645,6 +790,39 @@ function timeLabel(value: string): string {
   align-items: flex-end;
   gap: 8px;
   padding: 10px clamp(18px, 4vw, 48px) 20px;
+}
+
+.composer-stack {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.context-toggle {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 10.5px;
+}
+
+.context-toggle:hover {
+  color: var(--text-secondary);
+}
+
+.context-toggle.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
 }
 
 .assistant-composer textarea {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import { useDocumentStore } from '../stores/document'
 import { useUiStore } from '../stores/ui'
@@ -27,6 +27,7 @@ import {
   formatKnowledgeUpdatedAt,
   type KnowledgeEntry,
 } from '../app/knowledgeView'
+import type { SearchHit } from '../../../shared/document'
 import { shouldDismissLayer } from '../composables/dismissibleLayer'
 
 const props = defineProps<{
@@ -45,6 +46,11 @@ const { t } = useI18n()
 const shortcut = formatShortcut(getShizhiApi().platform, 'K')
 const query = ref('')
 const selectedCategoryId = ref<string | null>('all')
+const selectedTag = ref<string | null>(null)
+const favoritesOnly = ref(false)
+const searchHits = ref<SearchHit[]>([])
+const searching = ref(false)
+let searchTimer: ReturnType<typeof setTimeout> | null = null
 const expanded = ref(false)
 const creatingDocument = ref(false)
 const creatingCategory = ref(false)
@@ -71,11 +77,111 @@ const categoryTree = computed(() => buildKnowledgeCategoryTree(
   [],
 ))
 
-const filteredEntries = computed(() => filterKnowledgeEntries(
-  documentStore.documents,
-  [],
-  { categoryId: selectedCategoryId.value, query: query.value },
-))
+const filteredEntries = computed(() => {
+  // Metadata filters first, then the local title/tag match or the full-text
+  // hits. The two searches are merged by id: a body-only match still has to
+  // appear even when its title does not contain the query.
+  const local = filterKnowledgeEntries(
+    documentStore.documents,
+    [],
+    { categoryId: selectedCategoryId.value, query: query.value },
+  )
+  const byId = new Map(local.map((entry) => [entry.id, entry]))
+  if (query.value.trim() && searchHits.value.length) {
+    for (const hit of searchHits.value) {
+      if (hit.kind !== 'document' || byId.has(hit.id)) continue
+      const record = documentStore.documents.find((document) => document.id === hit.id)
+      if (!record) continue
+      byId.set(hit.id, {
+        id: record.id,
+        kind: 'document',
+        title: record.title,
+        categoryId: record.categoryId,
+        tags: record.tags,
+        updatedAt: record.updatedAt,
+        record,
+      })
+    }
+  }
+  return [...byId.values()]
+    .filter((entry) => (favoritesOnly.value ? entry.kind === 'document' && entry.record.favorite : true))
+    .filter((entry) => (selectedTag.value ? entry.tags.includes(selectedTag.value) : true))
+    .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+})
+
+/** Snippet for a body-only hit, shown under the title while searching. */
+function snippetFor(entry: KnowledgeEntry): string {
+  if (!query.value.trim() || entry.kind !== 'document') return ''
+  const hit = searchHits.value.find((item) => item.id === entry.id)
+  return hit && !hit.matchedTitle ? hit.snippet : ''
+}
+
+/** Every tag in the library, most used first; the tag filter renders these. */
+const libraryTags = computed(() => {
+  const counts = new Map<string, number>()
+  for (const document of documentStore.documents) {
+    for (const tag of document.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1)
+  }
+  return [...counts.entries()]
+    .map(([tag, count]) => ({ tag, count }))
+    .sort((left, right) => right.count - left.count || left.tag.localeCompare(right.tag))
+})
+
+const favoriteCount = computed(() => documentStore.documents.filter((document) => document.favorite).length)
+
+/** The activity list is debounced; the local title/tag match stays instant. */
+watch(query, (value) => {
+  if (searchTimer) clearTimeout(searchTimer)
+  const needle = value.trim()
+  if (!needle) {
+    searchHits.value = []
+    searching.value = false
+    return
+  }
+  searching.value = true
+  searchTimer = setTimeout(() => {
+    void documentStore.searchAll(needle, 60).then((hits) => {
+      if (query.value.trim() === needle) searchHits.value = hits
+    }).finally(() => {
+      if (query.value.trim() === needle) searching.value = false
+    })
+  }, 180)
+})
+
+function toggleFavorites(): void {
+  favoritesOnly.value = !favoritesOnly.value
+  if (favoritesOnly.value) selectedTag.value = null
+}
+
+/* ------------------------------------------------------ category drag order */
+
+const draggingCategoryId = ref<string | null>(null)
+
+/**
+ * Moves the dragged category before the drop target.
+ *
+ * Only visible categories take part in the order; the `all` and uncategorized
+ * rows are virtual nodes and never appear in the list sent to the backend.
+ */
+async function dropCategory(targetId: string | null): Promise<void> {
+  const source = draggingCategoryId.value
+  draggingCategoryId.value = null
+  if (!source || !targetId || source === targetId) return
+  const ids = categoryTree.value
+    .map((node) => node.categoryId)
+    .filter((id): id is string => typeof id === 'string' && id !== 'all')
+  const from = ids.indexOf(source)
+  const to = ids.indexOf(targetId)
+  if (from < 0 || to < 0) return
+  ids.splice(to, 0, ...ids.splice(from, 1))
+  const ok = await documentStore.reorderCategories(ids)
+  if (!ok) emit('notify', documentStore.error ?? t('library.reorderFailed'))
+}
+
+function selectTag(tag: string): void {
+  selectedTag.value = selectedTag.value === tag ? null : tag
+  if (selectedTag.value) favoritesOnly.value = false
+}
 
 const recentEntries = computed(() => limitKnowledgeEntries(
   filteredEntries.value,
@@ -492,22 +598,81 @@ onBeforeUnmount(() => {
     </label>
 
     <nav class="tree" :aria-label="t('library.treeAria')">
-      <template v-for="item in categoryTree" :key="categoryKey(item.categoryId)">
+      <button
+        class="tree-row tree-root"
+        :class="{ active: selectedCategoryId === 'all' && !favoritesOnly }"
+        type="button"
+        @click="selectCategory('all')"
+        @contextmenu="openCategoryMenuAt($event, 'all')"
+      >
+        <AppIcon name="library" :size="15" class="tree-caret" />
+        <span class="folder-icon"><AppIcon name="library" :size="17" /></span>
+        <span class="tree-label">{{ t('library.treeAll') }}</span>
+        <span class="tree-count">{{ categoryTree.find((node) => node.categoryId === 'all')?.count ?? 0 }}</span>
+      </button>
+      <button
+        class="tree-row"
+        :class="{ active: favoritesOnly }"
+        type="button"
+        :disabled="favoriteCount === 0"
+        @click="toggleFavorites"
+      >
+        <AppIcon name="star" :size="15" class="tree-caret" />
+        <span class="folder-icon"><AppIcon name="star" :size="17" /></span>
+        <span class="tree-label">{{ t('library.favorites') }}</span>
+        <span class="tree-count">{{ favoriteCount }}</span>
+      </button>
+      <template v-for="item in categoryTree.filter((node) => node.categoryId !== 'all' && node.categoryId !== null)" :key="categoryKey(item.categoryId)">
         <button
           class="tree-row"
-          :class="{ active: selectedCategoryId === item.categoryId, 'tree-root': item.categoryId === 'all' }"
+          :class="{ active: selectedCategoryId === item.categoryId && !favoritesOnly }"
           type="button"
           :aria-current="selectedCategoryId === item.categoryId ? 'page' : undefined"
+          draggable="true"
+          :title="t('library.reorderHint')"
           @click="selectCategory(item.categoryId)"
           @contextmenu="openCategoryMenuAt($event, item.categoryId)"
+          @dragstart="draggingCategoryId = item.categoryId"
+          @dragover.prevent
+          @drop="dropCategory(item.categoryId)"
+          @dragend="draggingCategoryId = null"
         >
-          <AppIcon :name="item.categoryId === 'all' ? 'library' : 'folder'" :size="15" class="tree-caret" />
-          <span class="folder-icon"><AppIcon :name="item.categoryId === 'all' ? 'library' : 'folder'" :size="17" /></span>
+          <span class="tree-drag" aria-hidden="true">⋮⋮</span>
+          <span class="folder-icon"><AppIcon name="folder" :size="17" /></span>
           <span class="tree-label">{{ item.label }}</span>
           <span class="tree-count">{{ item.count }}</span>
         </button>
       </template>
+      <button
+        v-if="categoryTree.some((node) => node.categoryId === null)"
+        class="tree-row"
+        :class="{ active: selectedCategoryId === null }"
+        type="button"
+        @click="selectCategory(null)"
+      >
+        <AppIcon name="folder" :size="15" class="tree-caret" />
+        <span class="folder-icon"><AppIcon name="folder" :size="17" /></span>
+        <span class="tree-label">{{ t('library.treeUncategorized') }}</span>
+        <span class="tree-count">{{ categoryTree.find((node) => node.categoryId === null)?.count ?? 0 }}</span>
+      </button>
     </nav>
+
+    <div v-if="libraryTags.length" class="tag-strip" :aria-label="t('library.tags')">
+      <span class="tag-strip-title">{{ t('library.tags') }}</span>
+      <div class="tag-chips">
+        <button
+          v-for="entry in libraryTags"
+          :key="entry.tag"
+          type="button"
+          class="tag-chip-button"
+          :class="{ active: selectedTag === entry.tag }"
+          @click="selectTag(entry.tag)"
+        >
+          #{{ entry.tag }} <span>{{ entry.count }}</span>
+        </button>
+      </div>
+    </div>
+    <p v-else-if="!documentStore.documents.length" class="tag-strip-empty">{{ t('library.tagsEmpty') }}</p>
 
     <section v-if="props.loadError" class="sidebar-state" role="alert">
       <AppIcon name="info" :size="21" />
@@ -549,7 +714,8 @@ onBeforeUnmount(() => {
           <span class="recent-icon" :class="`tone-${entryTone(entry)}`"><AppIcon :name="entryIcon(entry)" :size="17" /></span>
           <span class="recent-copy">
             <strong>{{ entry.title }}</strong>
-            <small>{{ entry.kind === 'journal' ? t('library.journalPrefix') : '' }}{{ formatKnowledgeUpdatedAt(entry.updatedAt) }}</small>
+            <small v-if="snippetFor(entry)" class="recent-snippet">{{ snippetFor(entry) }}</small>
+            <small v-else>{{ entry.kind === 'journal' ? t('library.journalPrefix') : '' }}{{ formatKnowledgeUpdatedAt(entry.updatedAt) }}</small>
           </span>
           <span v-if="entry.kind === 'document' && entry.record.favorite" class="recent-star" :aria-label="t('library.favoriteBadge')">★</span>
           <button
@@ -566,7 +732,7 @@ onBeforeUnmount(() => {
         </div>
         <div v-else-if="recentEntries.length === 0" class="empty-search">
           <AppIcon name="search" :size="22" />
-          <span>{{ query.trim() ? t('library.emptyNoResults') : t('library.emptyCategory') }}</span>
+          <span>{{ query.trim() ? (searching ? t('library.searching') : t('library.emptyNoResults')) : t('library.emptyCategory') }}</span>
         </div>
       </div>
     </section>
@@ -906,6 +1072,87 @@ onBeforeUnmount(() => {
 .recent-copy small {
   color: var(--text-meta);
   font-size: 9.5px;
+}
+
+/* A body-only hit shows the matching excerpt instead of the timestamp. */
+.recent-copy .recent-snippet {
+  overflow: hidden;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+
+.tree-drag {
+  flex: 0 0 8px;
+  color: var(--text-tertiary);
+  cursor: grab;
+  font-size: 9px;
+  letter-spacing: -2px;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.tree-row:hover .tree-drag {
+  opacity: 1;
+}
+
+.tag-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 6px 2px;
+}
+
+.tag-strip-title {
+  color: var(--text-meta);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 92px;
+  overflow-y: auto;
+}
+
+.tag-chip-button {
+  padding: 2px 7px;
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 10.5px;
+}
+
+.tag-chip-button span {
+  color: var(--text-tertiary);
+  font-size: 9px;
+}
+
+.tag-chip-button:hover {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.tag-chip-button.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.tag-strip-empty {
+  margin: 6px 6px 0;
+  color: var(--text-tertiary);
+  font-size: 10.5px;
 }
 
 .recent-more {

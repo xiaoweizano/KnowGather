@@ -67,7 +67,23 @@ export interface AiChatRequest {
   /** Correlation id; every stream event carries it so the UI can ignore stale runs. */
   requestId: string
   messages: AiMessage[]
+  /**
+   * The document the user is looking at, when any. Sent separately from the
+   * conversation so a follow-up never has to paste the text again; the main
+   * process turns it into one extra context message for this run only.
+   */
+  context?: AiDocumentContext
 }
+
+/** A snapshot of the open document (or a selection) the user chose to share. */
+export interface AiDocumentContext {
+  kind: 'document' | 'journal'
+  title: string
+  markdown: string
+}
+
+/** How much of the open document travels with one request. */
+export const MAX_AI_CONTEXT_CHARS = 16_000
 
 export type AiChatErrorCode = 'notConfigured' | 'unauthorized' | 'timeout' | 'network' | 'upstream'
 
@@ -180,6 +196,20 @@ export function messageText(message: AiMessage): string {
     .join('')
 }
 
+/**
+ * Turns the request's document context into the system-level preface the model
+ * sees for this run.
+ *
+ * Kept out of the conversation so it never lands in the transcript and never
+ * gets replayed as a past turn on the next request.
+ */
+export function documentContextPrompt(context: AiDocumentContext): string {
+  const label = context.kind === 'journal' ? '当前日志' : '当前文档'
+  const body = context.markdown.trim()
+  if (!body) return ''
+  return `用户正在查看${label}《${context.title}》，内容如下（Markdown）：\n\n${body}`
+}
+
 export function normalizeAiConfig(input: unknown): AiProviderConfig {
   const candidate = isRecord(input) ? input : {}
   return {
@@ -257,7 +287,23 @@ export function validateAiChatRequest(value: unknown): AiChatRequest {
   // user turn or an assistant turn that is still asking for tools (the agent
   // loop re-sends that shape). A plain user text turn is the common case.
   if (last.role !== 'user' || !last.blocks.length) throw new TypeError('AI messages must end with the user turn')
-  return { requestId, messages }
+  return { requestId, messages, ...(validateContext(value.context) ?? {}) }
+}
+
+function validateContext(value: unknown): { context: AiDocumentContext } | null {
+  if (value === undefined || value === null) return null
+  if (!isRecord(value)) throw new TypeError('Invalid AI document context')
+  if (value.kind !== 'document' && value.kind !== 'journal') throw new TypeError('Invalid AI context kind')
+  if (typeof value.title !== 'string' || typeof value.markdown !== 'string') {
+    throw new TypeError('Invalid AI document context')
+  }
+  return {
+    context: {
+      kind: value.kind,
+      title: value.title.slice(0, 200),
+      markdown: value.markdown.slice(0, MAX_AI_CONTEXT_CHARS),
+    },
+  }
 }
 
 /**
@@ -471,8 +517,8 @@ function toOpenAiMessages(messages: readonly AiMessage[]): Array<Record<string, 
       }
       continue
     }
-    output.push({ role: message.role, content: text })
-  }
+    // `document_context` blocks are main-process context, not conversation.
+    output.push({ role: message.role, content: text })  }
   return output
 }
 

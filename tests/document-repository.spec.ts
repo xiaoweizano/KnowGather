@@ -39,8 +39,16 @@ describe('AtomicDocumentRepository', () => {
     expect(reloaded?.title).toBe('正文')
     expect(reloaded?.content.content[0]?.content?.[0]?.text).toBe('正文')
 
-    const raw = await readFile(path.join(directory, 'shizhi-documents.json'), 'utf8')
-    expect(JSON.parse(raw).schemaVersion).toBe(2)
+    // v3: the index holds metadata and search text; the body is its own file.
+    const index = JSON.parse(await readFile(path.join(directory, 'shizhi-documents.json'), 'utf8'))
+    expect(index.schemaVersion).toBe(3)
+    expect(index.documents['doc-atomic'].content).toBeUndefined()
+    expect(index.documents['doc-atomic'].searchText).toContain('正文')
+    const body = JSON.parse(await readFile(
+      path.join(directory, 'shizhi-records', 'documents', 'doc-atomic.json'),
+      'utf8',
+    ))
+    expect(body.content.content[0].content[0].text).toBe('正文')
   })
 
   it('does not move the saved revision backwards when stale writes finish late', async () => {

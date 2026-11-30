@@ -217,6 +217,40 @@ describe('write tools', () => {
   })
 })
 
+describe('journal write tools', () => {
+  it('appends to the day that already has an entry', async () => {
+    const before = await tool('read_journal').execute({ day: '2026-11-24' }, context())
+    const output = await tool('append_journal').execute({ day: '2026-11-24', markdown: '补充：会上确认了排期。' }, context())
+    const parsed = JSON.parse(output) as { appended: boolean; id: string }
+    expect(parsed.appended).toBe(true)
+    expect(parsed.id).toBe('j-2026-11-24')
+
+    const after = await tool('read_journal').execute({ day: '2026-11-24' }, context())
+    expect(after).toContain('例会')
+    expect(after).toContain('补充：会上确认了排期。')
+    expect(after.length).toBeGreaterThan(before.length)
+    expect(changes).toBeGreaterThan(0)
+  })
+
+  it('creates the day entry when the day is empty', async () => {
+    const output = await tool('append_journal').execute({ day: '2026-11-26', markdown: '新的记录' }, context())
+    const parsed = JSON.parse(output) as { created: boolean; day: string; title: string }
+    expect(parsed.created).toBe(true)
+    expect(parsed.day).toBe('2026-11-26')
+    const read = await tool('read_journal').execute({ day: '2026-11-26' }, context())
+    expect(read).toContain('新的记录')
+  })
+
+  it('refuses to create a second entry on a day that already has one', async () => {
+    await expect(tool('create_journal').execute({ day: '2026-11-25', markdown: '重复' }, context()))
+      .rejects.toThrow(/append_journal/)
+  })
+
+  it('validates a day argument', async () => {
+    await expect(tool('append_journal').execute({ day: '2026-02-30', markdown: 'x' }, context())).rejects.toThrow()
+  })
+})
+
 describe('markdown round trip', () => {
   it('renders editor nodes back to Markdown', () => {
     const document: TiptapDocument = markdownToDocument([

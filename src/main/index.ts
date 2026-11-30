@@ -1,14 +1,16 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, protocol, shell, Tray } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, protocol, safeStorage, session, shell, Tray } from 'electron'
 import { IPC_CHANNELS } from '../shared/api.js'
 import { localDayKey } from '../shared/settings.js'
 import { ActivityStore } from './activityStore.js'
 import { AiConfigStore } from './aiConfigStore.js'
 import { AttachmentStore } from './attachments.js'
+import { BackupService } from './backupService.js'
 import { AtomicDocumentRepository } from './documentRepository.js'
 import { registerIpcHandlers } from './ipc.js'
+import { JsonDocumentStore } from './jsonStore.js'
 import { setMainLocale, tm } from './locale.js'
 import { SettingsStore } from './settingsStore.js'
 import { createWindowOptions, shouldDropApplicationMenu } from './windowConfig.js'
@@ -28,6 +30,9 @@ let servicesRegistered = false
 let quitting = false
 let settingsStore: SettingsStore | null = null
 let activityStore: ActivityStore | null = null
+let repository: AtomicDocumentRepository | null = null
+let backupService: BackupService | null = null
+let backupTimer: ReturnType<typeof setInterval> | null = null
 
 const STARTED_SILENT = process.argv.includes('--silent')
 
@@ -88,6 +93,45 @@ async function createWindow(): Promise<void> {
     mainWindow.show()
   }
   if (settings?.minimizeToTray) bindMinimizeToTray(mainWindow)
+  hardenWebContents(mainWindow)
+}
+
+/**
+ * Security posture for the renderer.
+ *
+ * The window only ever shows the local app, so any navigation to another
+ * origin, and any `window.open`, is a sign that content the app did not author
+ * is in the page. Both are refused and handed to the system browser instead,
+ * which is also what makes a clicked link behave the way a user expects.
+ */
+function hardenWebContents(window: BrowserWindow): void {
+  const contents = window.webContents
+  contents.setWindowOpenHandler(({ url }) => {
+    void openExternalSafe(url)
+    return { action: 'deny' }
+  })
+  contents.on('will-navigate', (event, url) => {
+    const devUrl = process.env.VITE_DEV_SERVER_URL
+    // The two legitimate origins: the dev server during development and the
+    // packaged index.html (a file:// URL) in production.
+    if (devUrl && url.startsWith(devUrl)) return
+    if (url.startsWith('file://')) return
+    event.preventDefault()
+    void openExternalSafe(url)
+  })
+  // `will-navigate` never fires for in-page hash edits, but those are harmless;
+  // what must not load is remote content, which `will-attach-webview` would
+  // allow if a webview ever appeared in the page.
+  contents.on('will-attach-webview', (event) => event.preventDefault())
+}
+
+async function openExternalSafe(url: string): Promise<void> {
+  try {
+    const parsed = new URL(url)
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') await shell.openExternal(url)
+  } catch {
+    // A malformed URL is not worth a dialog; the navigation is simply dropped.
+  }
 }
 
 let currentCloseToTray = false
@@ -238,11 +282,26 @@ function registerApplicationServices(): void {
   servicesRegistered = true
 
   const userDataPath = app.getPath('userData')
-  const repository = new AtomicDocumentRepository(userDataPath)
+  const documentRepository = new AtomicDocumentRepository(userDataPath)
+  repository = documentRepository
   const attachments = new AttachmentStore(join(userDataPath, 'attachments'))
   settingsStore = new SettingsStore(userDataPath)
   activityStore = new ActivityStore(userDataPath)
-  const aiConfigStore = new AiConfigStore(userDataPath)
+  const aiConfigStore = new AiConfigStore(userDataPath, {
+    // safeStorage uses DPAPI on Windows and the Keychain on macOS. When the OS
+    // backend refuses (a Linux desktop without a keyring), a plain key is kept
+    // instead of making the assistant unusable.
+    available: safeStorage.isEncryptionAvailable(),
+    encrypt: (plain) => safeStorage.encryptString(plain).toString('base64'),
+    decrypt: (stored) => safeStorage.decryptString(Buffer.from(stored, 'base64')),
+  })
+  backupService = new BackupService({
+    repository: documentRepository,
+    attachments,
+    backupsDir: join(userDataPath, 'backups'),
+  })
+  const aiConversations = new JsonDocumentStore<unknown>(userDataPath, 'shizhi-ai-conversations.json', () => [])
+  const journalTemplates = new JsonDocumentStore<unknown>(userDataPath, 'shizhi-journal-templates.json', () => [])
   protocol.handle('shizhi-attachment', async (request) => {
     const resolved = attachments.resolveUrl(request.url)
     if (!resolved) return new Response('Not found', { status: 404 })
@@ -258,11 +317,14 @@ function registerApplicationServices(): void {
       return new Response('Not found', { status: 404 })
     }
   })
-  registerIpcHandlers(ipcMain, repository, {
+  registerIpcHandlers(ipcMain, documentRepository, {
     attachments,
     settings: settingsStore,
     activity: activityStore,
     ai: aiConfigStore,
+    backup: backupService,
+    aiConversations,
+    journalTemplates,
     setHasUnsavedChanges(value) {
       hasUnsavedChanges = value
       if (!value) {
@@ -283,6 +345,11 @@ function registerApplicationServices(): void {
         rebuildTrayMenu()
       }
       currentCloseToTray = patch.closeToTray ?? currentCloseToTray
+      if (patch.autoBackup !== undefined || patch.backupIntervalDays !== undefined) {
+        void settingsStore?.get().then((current) => {
+          scheduleAutomaticBackup(current.autoBackup, current.backupIntervalDays)
+        }).catch(() => undefined)
+      }
     },
   })
 }
@@ -309,6 +376,37 @@ async function applyStartupSettings(): Promise<void> {
       checkForUpdates({ feedUrl: settings.updateFeedUrl, currentVersion: app.getVersion() }),
     ).catch(() => undefined)
   }
+  scheduleAutomaticBackup(settings.autoBackup, settings.backupIntervalDays)
+  // Tombstoned records expire; doing it at startup keeps the sweep off the
+  // interactive path and bounds how long "recently deleted" grows.
+  void repository?.purgeExpired().catch(() => undefined)
+}
+
+/**
+ * Takes a rolling snapshot when one is due, then keeps checking hourly.
+ *
+ * The interval is in days, but a long-running window would never notice the
+ * boundary if the check only ran at launch; an hour granularity is far below
+ * the smallest interval, so the snapshot lands within an hour of being due.
+ */
+function scheduleAutomaticBackup(enabled: boolean, intervalDays: number): void {
+  if (backupTimer) {
+    clearInterval(backupTimer)
+    backupTimer = null
+  }
+  if (!enabled || !backupService) return
+  const maybeSnapshot = (): void => {
+    void (async () => {
+      const service = backupService
+      if (!service) return
+      if (!(await service.isDue(intervalDays))) return
+      await service.createSnapshot()
+    })().catch(() => undefined)
+  }
+  // First check shortly after launch, so a cold start does not block the window.
+  setTimeout(maybeSnapshot, 8_000).unref?.()
+  backupTimer = setInterval(maybeSnapshot, 60 * 60_000)
+  backupTimer.unref?.()
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -319,6 +417,7 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   app.whenReady().then(async () => {
+    installContentSecurityPolicy()
     await createWindow()
     await applyStartupSettings()
     app.on('activate', () => {
@@ -334,6 +433,52 @@ if (!app.requestSingleInstanceLock()) {
 app.on('before-quit', () => {
   quitting = true
 })
+
+/**
+ * Restricts what the renderer may load and connect to.
+ *
+ * The app is one local page: inline styles are how Vue and Tiptap render, and
+ * attachments arrive over the custom protocol. Everything else — remote
+ * scripts, iframes, XHR to arbitrary hosts — is refused. The dev server needs
+ * two relaxations (Vite's inline scripts and its websocket) that production
+ * does not, so the two policies are kept apart rather than shared.
+ */
+function installContentSecurityPolicy(): void {
+  const devServer = process.env.VITE_DEV_SERVER_URL
+  const policy = devServer
+    ? [
+        "default-src 'self'",
+        `script-src 'self' 'unsafe-inline' ${devServer}`,
+        `style-src 'self' 'unsafe-inline' ${devServer}`,
+        `img-src 'self' data: blob: shizhi-attachment: ${devServer}`,
+        "font-src 'self' data:",
+        `connect-src 'self' ws://localhost:* ws://127.0.0.1:* ${devServer}`,
+        "object-src 'none'",
+        "frame-src 'none'",
+        "base-uri 'none'",
+      ]
+    : [
+        "default-src 'self'",
+        "script-src 'self' 'unsafe-inline'",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob: shizhi-attachment:",
+        "font-src 'self' data:",
+        // The assistant talks to the user's own gateway from the main process;
+        // the page itself never needs to reach the network.
+        "connect-src 'self'",
+        "object-src 'none'",
+        "frame-src 'none'",
+        "base-uri 'none'",
+      ]
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    callback({
+      responseHeaders: {
+        ...details.responseHeaders,
+        'Content-Security-Policy': [policy.join('; ')],
+      },
+    })
+  })
+}
 
 app.on('window-all-closed', () => {
   // With a tray the app stays resident; otherwise behave like a normal desktop app.

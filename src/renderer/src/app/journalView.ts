@@ -1,5 +1,5 @@
 import { currentLocale, translateIn } from '../i18n'
-import type { JournalRecord } from '../../../shared/document'
+import type { JournalSummary } from '../../../shared/document'
 import { localDayKey } from '../../../shared/settings'
 
 /**
@@ -49,7 +49,7 @@ export function localDayKeyOf(value: string): string | null {
  * entries (a manual one plus an imported one) resolve deterministically: the
  * oldest first, then by id.
  */
-export function journalForDay(journals: readonly JournalRecord[], dayKey: string): JournalRecord | undefined {
+export function journalForDay(journals: readonly JournalSummary[], dayKey: string): JournalSummary | undefined {
   return journals
     .filter((journal) => localDayKeyOf(journal.createdAt) === dayKey)
     .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id))[0]

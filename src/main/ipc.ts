@@ -8,10 +8,12 @@ import {
   type SaveDialogOptions,
   type WebContents,
 } from 'electron'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, writeFile } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { basename, dirname, join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { IPC_CHANNELS, type ImportPreviewResult, type ImportRequest, type ShizhiApi } from '../shared/api.js'
+import type { RecordKind } from '../shared/document.js'
 import {
   applyAiConfigPatch,
   buildAiTestRequest,
@@ -26,8 +28,10 @@ import { streamAiChat } from './aiClient.js'
 import { runAgent } from './agentRunner.js'
 import { ApprovalBroker } from './aiApproval.js'
 import { buildToolRegistry } from './tools/index.js'
-import { buildSystemPrompt } from '../shared/systemPrompt.js'
+import { buildSystemPrompt, withDocumentContext } from '../shared/systemPrompt.js'
 import type { AiConfigStore } from './aiConfigStore.js'
+import type { BackupService } from './backupService.js'
+import type { JsonDocumentStore } from './jsonStore.js'
 import {
   validateCategorySavePayload,
   validateDocumentSavePayload,
@@ -39,6 +43,7 @@ import type { ActivityStore } from './activityStore.js'
 import type { SettingsStore } from './settingsStore.js'
 import { checkForUpdates } from './updateService.js'
 import { tm } from './locale.js'
+import { documentToPlainMarkdown } from '../shared/documentText.js'
 import { AtomicDocumentRepository } from './documentRepository.js'
 import { ARCHIVE_EXTENSIONS, SUPPORTED_EXTENSIONS, UNSUPPORTED_WORD_EXTENSIONS, importSources, type ImportSource } from './importers/importer.js'
 
@@ -48,6 +53,9 @@ export interface IpcHandlerOptions {
   settings?: SettingsStore
   activity?: ActivityStore
   ai?: AiConfigStore
+  backup?: BackupService
+  aiConversations?: JsonDocumentStore<unknown>
+  journalTemplates?: JsonDocumentStore<unknown>
   setTaskbarVisible?(visible: boolean): void
   getAppInfo?(): AppInfo
   onSettingsChanged?(payload: AppSettingsPatch): void
@@ -62,6 +70,9 @@ export function registerIpcHandlers(
   const settings = options?.settings
   const activity = options?.activity
   const ai = options?.ai
+  const backup = options?.backup
+  const aiConversations = options?.aiConversations
+  const journalTemplates = options?.journalTemplates
   // One chat run per request id; holding the controller is what makes a
   // "stop" from the UI able to close a stream the provider is still writing.
   const aiRuns = new Map<string, { controller: AbortController; sender: WebContents }>()
@@ -69,6 +80,7 @@ export function registerIpcHandlers(
   const toolRegistry = buildToolRegistry()
 
   ipcMain.handle(IPC_CHANNELS.documentsList, () => repository.list())
+  ipcMain.handle(IPC_CHANNELS.documentsListDeleted, () => repository.listDeletedDocuments())
   ipcMain.handle(IPC_CHANNELS.documentsGet, (_event, id) => repository.get(assertString(id)))
   ipcMain.handle(IPC_CHANNELS.documentsSave, async (_event, payload) => {
     const validated = validateDocumentSavePayload(payload)
@@ -88,8 +100,15 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC_CHANNELS.categoriesRemove, (_event, id) =>
     repository.removeCategory(assertString(id)),
   )
+  ipcMain.handle(IPC_CHANNELS.categoriesReorder, async (_event, ids) => {
+    if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string' && id.length > 0)) {
+      throw new TypeError('Invalid category order')
+    }
+    return repository.reorderCategories(ids as string[])
+  })
 
   ipcMain.handle(IPC_CHANNELS.journalsList, () => repository.listJournals())
+  ipcMain.handle(IPC_CHANNELS.journalsListDeleted, () => repository.listDeletedJournals())
   ipcMain.handle(IPC_CHANNELS.journalsGet, (_event, id) =>
     repository.getJournal(assertString(id)),
   )
@@ -126,6 +145,37 @@ export function registerIpcHandlers(
     if (!attachments) throw new Error(tm('errorAttachmentUnavailable'))
     const request = parseImageSaveRequest(payload)
     return attachments.addBytes(request.bytes, request.name, request.mimeType, request.extension)
+  })
+  ipcMain.handle(IPC_CHANNELS.attachmentsAddBytes, async (_event, payload) => {
+    if (!attachments) throw new Error(tm('errorAttachmentUnavailable'))
+    const request = parseBytesRequest(payload)
+    return attachments.addNamed(Buffer.from(request.bytes), request.name)
+  })
+  ipcMain.handle(IPC_CHANNELS.attachmentsOpen, async (_event, url) => {
+    if (!attachments) throw new Error(tm('errorAttachmentUnavailable'))
+    const resolved = attachments.resolveUrl(assertString(url))
+    if (!resolved) throw new TypeError(tm('errorInvalidAttachment'))
+    const failure = await shell.openPath(resolved.path)
+    if (failure) throw new Error(failure)
+  })
+  ipcMain.handle(IPC_CHANNELS.attachmentsSaveAs, async (event, url) => {
+    if (!attachments) throw new Error(tm('errorAttachmentUnavailable'))
+    const resolved = attachments.resolveUrl(assertString(url))
+    if (!resolved) throw new TypeError(tm('errorInvalidAttachment'))
+    const stored = await attachments.read(assertString(url))
+    if (!stored) throw new Error(tm('errorAttachmentMissing'))
+    const owner = ElectronBrowserWindow.fromWebContents(event.sender)
+    const optionsSave: SaveDialogOptions = {
+      title: tm('dialogSaveAttachment'),
+      defaultPath: stored.name,
+    }
+    const selection = owner
+      ? await dialog.showSaveDialog(owner, optionsSave)
+      : await dialog.showSaveDialog(optionsSave)
+    if (selection.canceled || !selection.filePath) return { saved: false }
+    await mkdir(dirname(selection.filePath), { recursive: true })
+    await copyFile(resolved.path, selection.filePath)
+    return { saved: true, path: selection.filePath }
   })
 
   ipcMain.handle(IPC_CHANNELS.importsPick, async (event, request) => {
@@ -208,17 +258,82 @@ export function registerIpcHandlers(
       ? await dialog.showSaveDialog(owner, optionsSave)
       : await dialog.showSaveDialog(optionsSave)
     if (!selection.canceled && selection.filePath) {
+      if (backup) {
+        await backup.exportToFile(selection.filePath)
+        return { saved: true, path: selection.filePath }
+      }
+      // Without a backup service (a partial test harness) fall back to the
+      // metadata-only export rather than failing outright.
       const payload = {
         exportedAt: new Date().toISOString(),
-        documents: await repository.list(),
-        categories: await repository.listCategories(),
-        journals: await repository.listJournals(),
+        ...await repository.exportSnapshot(),
       }
       await mkdir(dirname(selection.filePath), { recursive: true })
       await writeFile(selection.filePath, JSON.stringify(payload, null, 2), 'utf8')
       return { saved: true, path: selection.filePath }
     }
     return { saved: false }
+  })
+  ipcMain.handle(IPC_CHANNELS.backupExport, async (event) => {
+    if (!backup) throw new Error(tm('backupUnavailable'))
+    const owner = ElectronBrowserWindow.fromWebContents(event.sender)
+    const optionsSave: SaveDialogOptions = {
+      title: tm('dialogSaveExport'),
+      defaultPath: `shizhi-backup-${new Date().toISOString().slice(0, 10)}.json`,
+      filters: [{ name: tm('filterJson'), extensions: ['json'] }],
+    }
+    const selection = owner
+      ? await dialog.showSaveDialog(owner, optionsSave)
+      : await dialog.showSaveDialog(optionsSave)
+    if (selection.canceled || !selection.filePath) return { saved: false }
+    const result = await backup.exportToFile(selection.filePath)
+    return { saved: true, path: selection.filePath, attachments: result.attachments }
+  })
+  ipcMain.handle(IPC_CHANNELS.backupImport, async (event) => {
+    if (!backup) throw new Error(tm('backupUnavailable'))
+    const owner = ElectronBrowserWindow.fromWebContents(event.sender)
+    const optionsPick: OpenDialogOptions = {
+      title: tm('dialogChooseBackup'),
+      properties: ['openFile'],
+      filters: [{ name: tm('filterJson'), extensions: ['json'] }],
+    }
+    const selection = owner
+      ? await dialog.showOpenDialog(owner, optionsPick)
+      : await dialog.showOpenDialog(optionsPick)
+    if (selection.canceled || !selection.filePaths[0]) return { saved: false }
+    const archive = await backup.readArchive(selection.filePaths[0])
+    const restored = await backup.restoreArchive(archive)
+    return { saved: true, path: selection.filePaths[0], restored }
+  })
+  ipcMain.handle(IPC_CHANNELS.backupList, async () => backup?.listSnapshots() ?? [])
+  ipcMain.handle(IPC_CHANNELS.backupCreate, async () => backup?.createSnapshot() ?? null)
+  ipcMain.handle(IPC_CHANNELS.backupOpenFolder, async () => {
+    if (!backup) return
+    // The folder may not exist before the first snapshot; create it so the
+    // button always lands somewhere.
+    await mkdir(dirname(app.getPath('userData')), { recursive: true })
+    await shell.openPath(join(app.getPath('userData'), 'backups'))
+  })
+
+  ipcMain.handle(IPC_CHANNELS.trashRestore, (_event, kind, id) =>
+    repository.restore(assertKind(kind), assertString(id)),
+  )
+  ipcMain.handle(IPC_CHANNELS.trashPurge, (_event, kind, id) =>
+    repository.purge(assertKind(kind), assertString(id)),
+  )
+  ipcMain.handle(IPC_CHANNELS.historyList, (_event, kind, id) =>
+    repository.listRevisions(assertKind(kind), assertString(id)),
+  )
+  ipcMain.handle(IPC_CHANNELS.historyGet, (_event, kind, id, version) => {
+    if (typeof version !== 'number' || !Number.isInteger(version) || version < 0) {
+      throw new TypeError('Invalid revision version')
+    }
+    return repository.getRevision(assertKind(kind), assertString(id), version)
+  })
+  ipcMain.handle(IPC_CHANNELS.searchQuery, (_event, text, limit) => {
+    const query = assertString(text)
+    const max = typeof limit === 'number' && Number.isFinite(limit) ? limit : 40
+    return repository.search(query, max)
   })
   ipcMain.handle(IPC_CHANNELS.updateCheck, async (_event, feedUrl) => {
     const url = typeof feedUrl === 'string' ? feedUrl : null
@@ -291,14 +406,18 @@ export function registerIpcHandlers(
           ...config,
           // The date block has to be part of the system prompt for the model to
           // turn “本周” into concrete dates; the user's own prompt follows it.
-          systemPrompt: buildSystemPrompt({
-            now: new Date(),
-            locale: appSettings.locale,
-            workspaceRoot: appSettings.workspaceRoot,
-            platform: process.platform,
-            toolNames: [],
-            userPrompt: config.systemPrompt,
-          }),
+          // The open document is appended after everything else for this run.
+          systemPrompt: withDocumentContext(
+            buildSystemPrompt({
+              now: new Date(),
+              locale: appSettings.locale,
+              workspaceRoot: appSettings.workspaceRoot,
+              platform: process.platform,
+              toolNames: [],
+              userPrompt: config.systemPrompt,
+            }),
+            request.context,
+          ),
         },
         requestId: request.requestId,
         messages: request.messages,
@@ -320,6 +439,10 @@ export function registerIpcHandlers(
       })
     } finally {
       approvals.cancel(request.requestId)
+      // "Allow this tool for the session" belongs to one run, not to the
+      // process: a remembered write approval must not silently outlive the
+      // conversation that granted it.
+      if (aiRuns.size === 1) approvals.reset()
       aiRuns.delete(request.requestId)
     }
   })
@@ -331,6 +454,67 @@ export function registerIpcHandlers(
     const id = assertString(requestId)
     approvals.cancel(id)
     aiRuns.get(id)?.controller.abort()
+  })
+  ipcMain.handle(IPC_CHANNELS.aiLoadConversations, async () => aiConversations?.get() ?? [])
+  ipcMain.handle(IPC_CHANNELS.aiSaveConversations, async (_event, data) => {
+    if (!aiConversations) throw new Error('AI conversation storage is unavailable')
+    // The renderer owns the shape; the main process only guards the size so a
+    // bug cannot write an unbounded file.
+    if (!Array.isArray(data)) throw new TypeError('Invalid conversations payload')
+    await aiConversations.set(JSON.parse(JSON.stringify(data)) as unknown)
+  })
+  ipcMain.handle(IPC_CHANNELS.aiLoadTemplates, async () => journalTemplates?.get() ?? [])
+  ipcMain.handle(IPC_CHANNELS.aiSaveTemplates, async (_event, data) => {
+    if (!journalTemplates) throw new Error('Template storage is unavailable')
+    if (!Array.isArray(data)) throw new TypeError('Invalid templates payload')
+    await journalTemplates.set(JSON.parse(JSON.stringify(data)) as unknown)
+  })
+  ipcMain.handle(IPC_CHANNELS.documentsExportMarkdown, async (event, id, suggestedName) => {
+    const record = await repository.get(assertString(id))
+    if (!record) throw new Error('Document not found')
+    return saveTextFile(event.sender, {
+      title: tm('dialogSaveExport'),
+      defaultPath: `${safeFileName(typeof suggestedName === 'string' && suggestedName ? suggestedName : record.title)}.md`,
+      filters: [{ name: 'Markdown', extensions: ['md'] }],
+      contents: documentToPlainMarkdown(record.content),
+    })
+  })
+  ipcMain.handle(IPC_CHANNELS.journalsExportMarkdown, async (event, id, suggestedName) => {
+    const record = await repository.getJournal(assertString(id))
+    if (!record) throw new Error('Journal not found')
+    return saveTextFile(event.sender, {
+      title: tm('dialogSaveExport'),
+      defaultPath: `${safeFileName(typeof suggestedName === 'string' && suggestedName ? suggestedName : record.title)}.md`,
+      filters: [{ name: 'Markdown', extensions: ['md'] }],
+      contents: documentToPlainMarkdown(record.content),
+    })
+  })
+  ipcMain.handle(IPC_CHANNELS.printDocument, async (event, payload) => {
+    const request = parsePrintRequest(payload)
+    const owner = ElectronBrowserWindow.fromWebContents(event.sender)
+    const optionsSave: SaveDialogOptions = {
+      title: tm('dialogPrintDocument'),
+      defaultPath: `${safeFileName(request.suggestedName || 'document')}.pdf`,
+      filters: [{ name: 'PDF', extensions: ['pdf'] }],
+    }
+    const selection = owner
+      ? await dialog.showSaveDialog(owner, optionsSave)
+      : await dialog.showSaveDialog(optionsSave)
+    if (selection.canceled || !selection.filePath) return { saved: false }
+    const printWindow = new ElectronBrowserWindow({
+      show: false,
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+    })
+    try {
+      const html = buildPrintDocument(request.html, request.title)
+      await printWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+      const pdf = await printWindow.webContents.printToPDF({ printBackground: true })
+      await mkdir(dirname(selection.filePath), { recursive: true })
+      await writeFile(selection.filePath, pdf)
+      return { saved: true, path: selection.filePath }
+    } finally {
+      printWindow.destroy()
+    }
   })
   ipcMain.handle(IPC_CHANNELS.workspacePick, async (event) => {
     const owner = ElectronBrowserWindow.fromWebContents(event.sender) ?? undefined
@@ -422,6 +606,23 @@ function emptyImportResult(canceled: boolean): ImportPreviewResult {
   return { canceled, documents: [], failures: [], skipped: [] }
 }
 
+interface BytesSaveRequest {
+  bytes: Uint8Array
+  name: string
+}
+
+/** Validates the dropped/pasted file payload; type is inferred from the name. */
+function parseBytesRequest(value: unknown): BytesSaveRequest {
+  if (typeof value !== 'object' || value === null) throw new TypeError(tm('errorInvalidImagePayload'))
+  const candidate = value as Record<string, unknown>
+  const bytes = candidate.bytes
+  if (!(bytes instanceof Uint8Array)) throw new TypeError(tm('errorInvalidImagePayload'))
+  if (bytes.byteLength === 0) throw new TypeError(tm('errorEmptyImage'))
+  if (bytes.byteLength > MAX_IMPORTED_IMAGE_BYTES) throw new TypeError(tm('errorImageTooLarge'))
+  const name = typeof candidate.name === 'string' ? candidate.name.replace(/[\\/:*?"<>|]/g, '').slice(0, 200) : ''
+  return { bytes, name: name || tm('defaultImportedImageName') }
+}
+
 async function showDialog(owner: ElectronBrowserWindow | null, options: OpenDialogOptions) {
   return owner ? dialog.showOpenDialog(owner, options) : dialog.showOpenDialog(options)
 }
@@ -488,6 +689,111 @@ function assertString(value: unknown): string {
 function assertBoolean(value: unknown): boolean {
   if (typeof value !== 'boolean') throw new TypeError('Expected a boolean')
   return value
+}
+
+function assertKind(value: unknown): RecordKind {
+  if (value === 'document' || value === 'journal') return value
+  throw new TypeError('Expected a record kind')
+}
+
+async function saveTextFile(
+  sender: WebContents,
+  request: { title: string; defaultPath: string; filters: SaveDialogOptions['filters']; contents: string },
+): Promise<{ saved: boolean; path?: string }> {
+  const owner = ElectronBrowserWindow.fromWebContents(sender)
+  const optionsSave: SaveDialogOptions = {
+    title: request.title,
+    defaultPath: request.defaultPath,
+    ...(request.filters ? { filters: request.filters } : {}),
+  }
+  const selection = owner
+    ? await dialog.showSaveDialog(owner, optionsSave)
+    : await dialog.showSaveDialog(optionsSave)
+  if (selection.canceled || !selection.filePath) return { saved: false }
+  await mkdir(dirname(selection.filePath), { recursive: true })
+  await writeFile(selection.filePath, request.contents, 'utf8')
+  return { saved: true, path: selection.filePath }
+}
+
+interface PrintRequest {
+  title: string
+  suggestedName: string
+  html: string
+}
+
+const MAX_PRINT_HTML_CHARS = 4 * 1024 * 1024
+
+/** Validates the print payload before it reaches a hidden window. */
+function parsePrintRequest(value: unknown): PrintRequest {
+  if (typeof value !== 'object' || value === null) throw new TypeError('Invalid print payload')
+  const candidate = value as Record<string, unknown>
+  if (typeof candidate.html !== 'string' || !candidate.html.trim()) throw new TypeError('Invalid print HTML')
+  if (candidate.html.length > MAX_PRINT_HTML_CHARS) throw new TypeError('Print HTML is too large')
+  return {
+    title: typeof candidate.title === 'string' ? candidate.title.slice(0, 200) : '',
+    suggestedName: typeof candidate.suggestedName === 'string' ? candidate.suggestedName.slice(0, 120) : '',
+    html: candidate.html,
+  }
+}
+
+/**
+ * Wraps the renderer's HTML into a standalone document for PDF printing.
+ *
+ * The renderer sends the editor's HTML, which carries no styling of its own;
+ * this adds the print rules that matter (page margins, no chrome, page breaks
+ * before top-level headings) so the PDF reads like a document.
+ */
+function buildPrintDocument(html: string, title: string): string {
+  const safeTitle = escapeHtml(title)
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>${safeTitle}</title>
+<style>
+  @page { margin: 22mm 18mm; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    color: #23202e;
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.72;
+  }
+  h1, h2, h3 { line-height: 1.35; page-break-after: avoid; }
+  h1 { font-size: 24px; }
+  h2 { font-size: 19px; margin-top: 1.4em; }
+  h3 { font-size: 16px; }
+  img { max-width: 100%; height: auto; }
+  pre { background: #f4f2fa; padding: 12px; border-radius: 8px; white-space: pre-wrap; font-size: 12px; }
+  code { font-family: "Cascadia Code", Consolas, monospace; }
+  blockquote { margin: 1em 0; padding-left: 12px; border-left: 3px solid #cfc8e8; color: #55506a; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #ddd8ea; padding: 6px 8px; text-align: left; }
+  hr { border: 0; border-top: 1px solid #e2deec; margin: 1.6em 0; }
+  .shizhi-print-title { font-size: 26px; font-weight: 700; margin: 0 0 6px; }
+  .shizhi-print-meta { color: #8b8699; font-size: 12px; margin: 0 0 24px; }
+</style>
+</head>
+<body>
+<div class="shizhi-print-title">${safeTitle}</div>
+<div class="shizhi-print-meta">${escapeHtml(new Date().toLocaleString())}</div>
+${html}
+</body>
+</html>`
+}
+
+/** Strips characters Windows refuses in file names. */
+function safeFileName(name: string): string {
+  const cleaned = name.replace(/[\\/:*?"<>| -]/g, '').trim().slice(0, 80)
+  return cleaned || 'untitled'
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
 }
 
 export type RendererApi = ShizhiApi

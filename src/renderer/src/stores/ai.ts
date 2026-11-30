@@ -13,6 +13,7 @@ import {
   type AiTestFailureCode,
   type AiToolCallRecord,
 } from '../../../shared/ai'
+import type { AiDocumentContext } from '../../../shared/ai'
 import type { AiPermissionMode, AiToolDanger } from '../../../shared/aiTools'
 import { getShizhiApi } from '../services/api'
 
@@ -73,7 +74,10 @@ const MAX_PERSISTED_TOOL_OUTPUT = 4000
 export const useAiStore = defineStore('ai', () => {
   const api = getShizhiApi()
   const config = ref<AiConfigView>({ ...DEFAULT_AI_CONFIG_VIEW })
-  const conversations = ref<AiConversation[]>(readConversations())
+  const conversations = ref<AiConversation[]>(parseConversations(readLocalConversations()))
+  // Conversations live in the data folder from first load; the localStorage
+  // copy from older builds is migrated in once and then ignored.
+  const conversationsLoaded = ref(false)
   const activeId = ref<string | null>(conversations.value[0]?.id ?? null)
   const loaded = ref(false)
   const saving = ref(false)
@@ -93,6 +97,31 @@ export const useAiStore = defineStore('ai', () => {
 
   let disposeEvents: (() => void) | null = null
   let currentRequestId: string | null = null
+
+  /**
+   * Loads the persisted conversation list.
+   *
+   * Called once at page mount. Until it resolves, `persist()` writes nothing:
+   * saving before the load finishes would overwrite the stored list with a
+   * stale copy.
+   */
+  async function loadConversations(): Promise<void> {
+    if (conversationsLoaded.value) return
+    try {
+      const parsed = parseConversations(await api.ai.loadConversations())
+      if (parsed.length) {
+        conversations.value = parsed
+        activeId.value = conversations.value[0]?.id ?? null
+      } else if (conversations.value.length) {
+        // First run on a build with main-process storage: upload the local list.
+        persist()
+      }
+      conversationsLoaded.value = true
+    } catch {
+      // A failed read keeps the localStorage copy; the next persist retries.
+      conversationsLoaded.value = true
+    }
+  }
 
   async function loadConfig(): Promise<void> {
     if (loaded.value) return
@@ -167,10 +196,14 @@ export const useAiStore = defineStore('ai', () => {
   }
 
   /**
-   * Sends `text` as the next user turn and streams the reply into the active
-   * conversation, creating one when none is open.
+   * Sends a message as the next user turn and streams the reply into the
+   * active conversation, creating one when none is open.
+   *
+   * `context` is the open document the user chose to share with this one
+   * message; it travels beside the conversation so it is never persisted or
+   * replayed as a past turn.
    */
-  async function send(text: string): Promise<void> {
+  async function send(text: string, context?: AiDocumentContext): Promise<void> {
     const content = text.trim()
     if (!content || streaming.value) return
     const conversation = active.value ?? newConversation()
@@ -194,7 +227,11 @@ export const useAiStore = defineStore('ai', () => {
     disposeEvents = api.ai.onEvent((event) => handleEvent(event, conversationId, reply, requestId))
 
     try {
-      const result = await api.ai.chat({ requestId, messages: buildContext(conversation) })
+      const result = await api.ai.chat({
+        requestId,
+        messages: buildContext(conversation),
+        ...(context ? { context } : {}),
+      })
       // The reply that resolved is authoritative. Streamed deltas may still be
       // queued behind it (IPC orders the invoke reply against `send` events
       // neither way), so take whatever arrived and let the shorter one win as
@@ -379,8 +416,8 @@ export const useAiStore = defineStore('ai', () => {
   }
 
   function persist(): void {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(conversations.value
+    if (!conversationsLoaded.value) return
+    const payload = conversations.value
         .slice(0, MAX_CONVERSATIONS)
         .map((conversation) => ({
           ...conversation,
@@ -393,10 +430,10 @@ export const useAiStore = defineStore('ai', () => {
               output: call.output.slice(0, MAX_PERSISTED_TOOL_OUTPUT),
             })),
           })),
-        }))))
-    } catch {
-      // A full quota must not break the assistant; the in-memory list survives.
-    }
+        }))
+    // The main process owns the file; a write failure must not break the
+    // assistant, so the in-memory list simply stays authoritative for now.
+    void api.ai.saveConversations(payload).catch(() => undefined)
   }
 
   /**
@@ -425,6 +462,7 @@ export const useAiStore = defineStore('ai', () => {
     error,
     pendingApprovals,
     loadConfig,
+    loadConversations,
     saveConfig,
     testConnection,
     newConversation,
@@ -439,9 +477,23 @@ export const useAiStore = defineStore('ai', () => {
   }
 })
 
-function readConversations(): AiConversation[] {
+function readLocalConversations(): unknown {
   try {
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]') as unknown
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Validates a stored conversation list, from either storage location.
+ *
+ * Shared by the initial localStorage read and the main-process load so the two
+ * paths cannot drift on what a valid transcript looks like.
+ */
+function parseConversations(raw: unknown): AiConversation[] {
+  try {
+    const parsed = raw
     if (!Array.isArray(parsed)) return []
     return parsed.flatMap((item) => {
       if (!item || typeof item !== 'object') return []

@@ -1,6 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { localDayKey } from '../../shared/settings.js'
-import { documentExcerpt, documentToPlainMarkdown } from '../../shared/documentText.js'
+import { mainLocale } from '../locale.js'
+import {
+  countDocumentCharacters,
+  documentExcerpt,
+  documentPlainText,
+  documentToPlainMarkdown,
+  recordCharacters,
+  searchSnippet,
+} from '../../shared/documentText.js'
 import { markdownToDocument } from '../../shared/markdownBlocks.js'
 import {
   asRecord,
@@ -58,8 +66,8 @@ const listJournalsTool: AiTool = {
         id: journal.id,
         day,
         title: journal.title,
-        chars: documentToPlainMarkdown(journal.content).length,
-        excerpt: documentExcerpt(journal.content, 120),
+        chars: recordCharacters(journal),
+        excerpt: journal.excerpt ?? '',
       }))
     if (!matched.length) return `在 ${from} 至 ${to} 之间没有找到日志。`
     return JSON.stringify(matched, null, 2)
@@ -90,7 +98,9 @@ const readJournalTool: AiTool = {
     } else {
       const target = parseDay(day!, 'day')
       const journals = await context.knowledge.listJournals()
-      journal = journals.find((entry) => localDayKey(new Date(entry.createdAt)) === target) ?? null
+      const match = journals.find((entry) => localDayKey(new Date(entry.createdAt)) === target)
+      // The list carries no bodies; open the matching entry by id.
+      journal = match ? await context.knowledge.getJournal(match.id) : null
     }
     if (!journal) throw new ToolError(id ? `找不到日志 ${id}` : `该日期没有日志：${day}`)
     const created = localDayKey(new Date(journal.createdAt))
@@ -137,7 +147,7 @@ const listDocumentsTool: AiTool = {
         category: categoryNameOf(categories, document.categoryId),
         tags: document.tags,
         updatedAt: document.updatedAt,
-        chars: documentToPlainMarkdown(document.content).length,
+        chars: recordCharacters(document),
       }))
     if (!matched.length) return '没有符合条件的文档。'
     return JSON.stringify(matched, null, 2)
@@ -160,26 +170,49 @@ const searchDocumentsTool: AiTool = {
   },
   async execute(input, context) {
     const args = asRecord(input)
-    const query = requireString(args, 'query').toLocaleLowerCase('zh-CN')
+    const query = requireString(args, 'query')
     const limit = Math.min(MAX_SEARCH_RESULTS, Math.max(1, optionalNumber(args, 'limit') ?? 20))
-    const [documents, categories] = await Promise.all([
-      context.knowledge.list(),
-      context.knowledge.listCategories(),
-    ])
+    // The repository's search scans the indexed body text, so this never opens
+    // a record file; fall back to a list scan for test doubles.
     const hits: Array<Record<string, unknown>> = []
-    for (const document of documents) {
-      const plain = documentToPlainMarkdown(document.content)
-      const inTitle = document.title.toLocaleLowerCase('zh-CN').includes(query)
-      const index = plain.toLocaleLowerCase('zh-CN').indexOf(query)
-      if (!inTitle && index < 0) continue
-      hits.push({
-        id: document.id,
-        title: document.title,
-        category: categoryNameOf(categories, document.categoryId),
-        snippet: index >= 0 ? snippetAround(plain, index, query.length) : documentExcerpt(document.content, 120),
-        matchedTitle: inTitle,
-      })
-      if (hits.length >= limit) break
+    if (context.knowledge.search) {
+      const [found, categories] = await Promise.all([
+        context.knowledge.search(query, limit),
+        context.knowledge.listCategories(),
+      ])
+      for (const hit of found.filter((entry) => entry.kind === 'document')) {
+        const document = await context.knowledge.get(hit.id)
+        if (!document) continue
+        hits.push({
+          id: hit.id,
+          title: hit.title,
+          category: categoryNameOf(categories, document.categoryId),
+          snippet: hit.snippet,
+          matchedTitle: hit.matchedTitle,
+        })
+      }
+    } else {
+      const needle = query.toLocaleLowerCase('zh-CN')
+      const [documents, categories] = await Promise.all([
+        context.knowledge.list(),
+        context.knowledge.listCategories(),
+      ])
+      for (const summary of documents) {
+        const document = await context.knowledge.get(summary.id)
+        if (!document) continue
+        const plain = documentToPlainMarkdown(document.content)
+        const inTitle = document.title.toLocaleLowerCase('zh-CN').includes(needle)
+        const index = plain.toLocaleLowerCase('zh-CN').indexOf(needle)
+        if (!inTitle && index < 0) continue
+        hits.push({
+          id: document.id,
+          title: document.title,
+          category: categoryNameOf(categories, document.categoryId),
+          snippet: index >= 0 ? snippetAround(plain, index, needle.length) : documentExcerpt(document.content, 120),
+          matchedTitle: inTitle,
+        })
+        if (hits.length >= limit) break
+      }
     }
     if (!hits.length) return `没有文档包含“${query}”。`
     return JSON.stringify(hits, null, 2)
@@ -382,6 +415,133 @@ function snippetAround(text: string, index: number, length: number): string {
   return `${start > 0 ? '…' : ''}${text.slice(start, end).replace(/\s+/g, ' ')}${end < text.length ? '…' : ''}`
 }
 
+/**
+ * Writes into a journal entry, creating the day's entry when it is missing.
+ *
+ * Journals are the product's daily surface, and until now the model could only
+ * write documents; a "log what I did today" request had nowhere to land. `day`
+ * follows the same rule as `list_journals`: the local date the entry was
+ * created on.
+ */
+const appendJournalTool: AiTool = {
+  danger: 'write',
+  definition: {
+    name: 'append_journal',
+    description:
+      '把内容追加到某一天的日志末尾；那天还没有日志时会新建一篇（标题为日期）。'
+      + '用户说“记到今天的日志/补充昨天的记录”时使用。正文用 Markdown。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        day: { type: 'string', description: 'YYYY-MM-DD，目标日期；省略则为今天' },
+        markdown: { type: 'string', description: '要追加的 Markdown 内容' },
+      },
+      required: ['markdown'],
+    },
+  },
+  async execute(input, context) {
+    const args = asRecord(input)
+    const markdown = requireString(args, 'markdown')
+    const day = optionalString(args, 'day') ? parseDay(optionalString(args, 'day')!, 'day') : localDayKey(new Date())
+    if (!context.knowledge.saveJournal) throw new ToolError('当前版本不支持写入日志')
+    const journals = await context.knowledge.listJournals()
+    const existing = journals.find((entry) => localDayKey(new Date(entry.createdAt)) === day)
+    const incoming = markdownToDocument(markdown)
+
+    if (existing) {
+      const journal = await context.knowledge.getJournal(existing.id)
+      if (!journal) throw new ToolError(`找不到日志 ${existing.id}`)
+      await context.knowledge.saveJournal({
+        id: journal.id,
+        title: journal.title,
+        categoryId: journal.categoryId,
+        content: {
+          type: 'doc',
+          content: [...journal.content.content, ...incoming.content],
+        },
+        revision: journal.revision + 1,
+        version: journal.version,
+        documentId: journal.documentId ?? null,
+      })
+      context.notifyDocumentsChanged()
+      return JSON.stringify({ appended: true, id: journal.id, day, title: journal.title }, null, 2)
+    }
+
+    const id = randomUUID()
+    const title = journalTitleForDay(day)
+    await context.knowledge.saveJournal({
+      id,
+      title,
+      categoryId: null,
+      content: incoming,
+      revision: 0,
+      version: 1,
+      // Stamp the writing day so the heatmap and the daily list agree.
+      createdAt: dayKeyToLocalNoon(day),
+      documentId: null,
+    })
+    context.notifyDocumentsChanged()
+    return JSON.stringify({ created: true, id, day, title }, null, 2)
+  },
+}
+
+const createJournalTool: AiTool = {
+  danger: 'write',
+  definition: {
+    name: 'create_journal',
+    description: '新建一篇日志并在其中写入正文，正文用 Markdown。day 省略则为今天；'
+      + '同一天已有日志时不要用本工具，改用 append_journal。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        day: { type: 'string', description: 'YYYY-MM-DD，省略为今天' },
+        title: { type: 'string', description: '日志标题；省略则用日期' },
+        markdown: { type: 'string', description: '日志正文，Markdown 格式' },
+      },
+      required: ['markdown'],
+    },
+  },
+  async execute(input, context) {
+    const args = asRecord(input)
+    const markdown = requireString(args, 'markdown')
+    const day = optionalString(args, 'day') ? parseDay(optionalString(args, 'day')!, 'day') : localDayKey(new Date())
+    if (!context.knowledge.saveJournal) throw new ToolError('当前版本不支持写入日志')
+    const journals = await context.knowledge.listJournals()
+    const clash = journals.find((entry) => localDayKey(new Date(entry.createdAt)) === day)
+    if (clash) {
+      throw new ToolError(`${day} 已经有日志《${clash.title}》，请改用 append_journal 追加。`)
+    }
+    const id = randomUUID()
+    const title = optionalString(args, 'title') || journalTitleForDay(day)
+    await context.knowledge.saveJournal({
+      id,
+      title,
+      categoryId: null,
+      content: markdownToDocument(markdown),
+      revision: 0,
+      version: 1,
+      createdAt: dayKeyToLocalNoon(day),
+      documentId: null,
+    })
+    context.notifyDocumentsChanged()
+    return JSON.stringify({ created: true, id, day, title }, null, 2)
+  },
+}
+
+/** Title for a day's entry: the date, formatted for the active main-process locale. */
+function journalTitleForDay(day: string): string {
+  const [year, month, date] = day.split('-').map(Number)
+  return mainLocale() === 'en-US'
+    ? `${year}-${String(month).padStart(2, '0')}-${String(date).padStart(2, '0')}`
+    : `${year}年${month}月${date}日`
+}
+
+/** ISO timestamp for local noon on a day key; noon avoids a UTC day shift. */
+function dayKeyToLocalNoon(day: string): string {
+  const [year, month, date] = day.split('-').map(Number)
+  return new Date(year!, month! - 1, date!, 12, 0, 0, 0).toISOString()
+}
+
 /** Every knowledge-base tool, in the order the model sees them. */
 export const knowledgeTools: AiTool[] = [
   listJournalsTool,
@@ -392,6 +552,8 @@ export const knowledgeTools: AiTool[] = [
   listCategoriesTool,
   createDocumentTool,
   updateDocumentTool,
+  appendJournalTool,
+  createJournalTool,
 ]
 
 export type { KnowledgeDocument, KnowledgeJournal }

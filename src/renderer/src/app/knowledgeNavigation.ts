@@ -1,7 +1,7 @@
 import type { JournalRecord } from '../../../shared/document'
 
-export type AppPage = 'home' | 'library' | 'journal' | 'assistant' | 'settings'
-export type NavigationKey = 'home' | 'library' | 'journal' | 'assistant' | 'settings'
+export type AppPage = 'home' | 'library' | 'journal' | 'assistant' | 'settings' | 'trash'
+export type NavigationKey = 'home' | 'library' | 'journal' | 'assistant' | 'settings' | 'trash'
 
 export interface NavigationTarget {
   page: AppPage

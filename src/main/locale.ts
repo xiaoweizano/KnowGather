@@ -33,6 +33,12 @@ interface MainMessages {
   errorInvalidImageType: string
   defaultImportedImageName: string
   exportFailed: string
+  dialogSaveAttachment: string
+  dialogChooseBackup: string
+  backupUnavailable: string
+  errorInvalidAttachment: string
+  errorAttachmentMissing: string
+  dialogPrintDocument: string
 }
 
 const zh: MainMessages = {
@@ -61,6 +67,12 @@ const zh: MainMessages = {
   errorInvalidImageType: '图片类型无效',
   defaultImportedImageName: '导入的图片',
   exportFailed: '导出失败',
+  dialogSaveAttachment: '保存附件',
+  dialogChooseBackup: '选择备份文件',
+  backupUnavailable: '备份服务不可用',
+  errorInvalidAttachment: '附件地址无效',
+  errorAttachmentMissing: '附件文件不存在',
+  dialogPrintDocument: '导出为 PDF',
 }
 
 const en: MainMessages = {
@@ -89,6 +101,12 @@ const en: MainMessages = {
   errorInvalidImageType: 'Invalid image type',
   defaultImportedImageName: 'Imported image',
   exportFailed: 'Export failed',
+  dialogSaveAttachment: 'Save attachment',
+  dialogChooseBackup: 'Choose a backup file',
+  backupUnavailable: 'Backup service is unavailable',
+  errorInvalidAttachment: 'Invalid attachment URL',
+  errorAttachmentMissing: 'Attachment file is missing',
+  dialogPrintDocument: 'Export as PDF',
 }
 
 const dictionaries: Record<AppLocale, MainMessages> = { 'zh-CN': zh, 'en-US': en }

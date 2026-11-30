@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { copyFile, mkdir, stat, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
 import type { AttachmentReference } from '../shared/document.js'
 
@@ -64,6 +64,52 @@ export class AttachmentStore {
       }
     } catch {
       return null
+    }
+  }
+
+  /** Bytes of a stored attachment, for "save as" and for backup archives. */
+  async read(url: string): Promise<{ bytes: Buffer; name: string; mimeType: string } | null> {
+    const resolved = this.resolveUrl(url)
+    if (!resolved) return null
+    try {
+      return {
+        bytes: await readFile(resolved.path),
+        name: basename(resolved.path),
+        mimeType: resolved.mimeType,
+      }
+    } catch {
+      return null
+    }
+  }
+
+  /** Writes a backup copy into the store under its original file name. */
+  async addNamed(bytes: Buffer, name: string): Promise<AttachmentReference> {
+    await mkdir(this.baseDir, { recursive: true })
+    const id = randomUUID()
+    const extension = normalizeExtension(extname(name)) ?? extensionFromMime(mimeFromPath(name))
+    const storedName = `${id}${extension}`
+    const targetPath = join(this.baseDir, storedName)
+    await writeFile(targetPath, bytes)
+    return {
+      id,
+      name: basename(name),
+      mimeType: mimeFromPath(name),
+      size: bytes.byteLength,
+      url: `shizhi-attachment://${storedName}`,
+    }
+  }
+
+  get directory(): string {
+    return this.baseDir
+  }
+
+  /** Every stored file name, used by the backup writer and the orphan sweep. */
+  async listFiles(): Promise<string[]> {
+    try {
+      const { readdir } = await import('node:fs/promises')
+      return (await readdir(this.baseDir)).filter((name) => /^[0-9a-f-]{36}\.[a-z0-9]+$/i.test(name))
+    } catch {
+      return []
     }
   }
 }

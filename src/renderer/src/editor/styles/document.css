@@ -200,6 +200,22 @@
   font-size: inherit;
 }
 
+/*
+ * Code tokens are drawn by a decoration plugin, so the colours must not change
+ * layout: same font, same weight, no borders. The palette is tuned for the dark
+ * block background set on `pre` above.
+ */
+.shizhi-editor pre .tok-comment { color: #8f8aa6; font-style: italic; }
+.shizhi-editor pre .tok-string { color: #b8e994; }
+.shizhi-editor pre .tok-number { color: #f4b8a8; }
+.shizhi-editor pre .tok-keyword { color: #c3a6ff; }
+.shizhi-editor pre .tok-function { color: #8fd3ff; }
+.shizhi-editor pre .tok-operator { color: #cfc6e8; }
+.shizhi-editor pre .tok-tag { color: #ff9ec7; }
+.shizhi-editor pre .tok-attr { color: #ffd479; }
+.shizhi-editor pre .tok-property { color: #8fd3ff; }
+.shizhi-editor pre .tok-builtin { color: #ffd479; }
+
 .shizhi-editor hr {
   height: 1px;
   margin: 2em 0;
@@ -260,6 +276,21 @@
 .shizhi-editor .shizhi-attachment-card.ProseMirror-selectednode {
   border-color: #9e91f1;
   box-shadow: 0 0 0 3px rgba(121, 105, 232, 0.13);
+}
+
+/* The card opens the stored file in its default app. */
+.shizhi-editor .shizhi-attachment-card {
+  cursor: pointer;
+}
+
+.shizhi-editor .shizhi-attachment-card:hover {
+  border-color: #b9aef2;
+  background: #f2eefc;
+}
+
+.shizhi-editor .shizhi-attachment-status {
+  color: #8d85a5;
+  font-size: 0.78em;
 }
 
 .shizhi-editor table {

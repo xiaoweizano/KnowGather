@@ -52,6 +52,8 @@ export const AI_TOOL_META: readonly AiToolMeta[] = [
   { name: 'list_categories', labelKey: 'aiTool.list_categories', icon: 'folder', danger: 'read', available: true },
   { name: 'create_document', labelKey: 'aiTool.create_document', icon: 'filePlus', danger: 'write', available: true },
   { name: 'update_document', labelKey: 'aiTool.update_document', icon: 'edit', danger: 'write', available: true },
+  { name: 'append_journal', labelKey: 'aiTool.append_journal', icon: 'journal', danger: 'write', available: true },
+  { name: 'create_journal', labelKey: 'aiTool.create_journal', icon: 'journal', danger: 'write', available: true },
   { name: 'list_dir', labelKey: 'aiTool.list_dir', icon: 'folder', danger: 'read', available: false },
   { name: 'read_file', labelKey: 'aiTool.read_file', icon: 'file', danger: 'read', available: false },
   { name: 'search_files', labelKey: 'aiTool.search_files', icon: 'search', danger: 'read', available: false },
@@ -67,24 +69,23 @@ export function findToolMeta(name: string): AiToolMeta | undefined {
 /**
  * Whether a call must be confirmed before it runs.
  *
- * Read-only tools never prompt unless the user chose the strictest stance;
- * `deny` is handled by the caller, so this only answers "do we need to ask".
+ * `auto` still stops at destructive commands: the mode grants the model wider
+ * latitude, not permission to run `rm -rf`. `dangerous` interrupts for command
+ * execution (and anything that writes files); reads pass silently.
  */
 export function needsApproval(
   mode: AiPermissionMode,
   danger: AiToolDanger,
   commandIsDangerous = false,
 ): boolean {
-  if (mode === 'auto') return false
+  if (mode === 'auto') return commandIsDangerous
   if (mode === 'always') return true
-  // `dangerous`: only writes and command execution interrupt; a command that
-  // also matches a destructive pattern is still an execute action.
-  if (danger === 'execute') return true
-  return danger === 'write' && commandIsDangerous
+  // `dangerous`: reads pass, writes and command execution interrupt.
+  return danger === 'write' || danger === 'execute'
 }
 
 /**
- * Patterns that force a confirmation even in `dangerous` mode's loosest reading.
+ * Patterns that always force a confirmation, including in `auto` mode.
  *
  * These are the commands whose damage is irreversible or system-wide; a typo in
  * one of them loses more than the current file. Matched case-insensitively
@@ -142,6 +143,9 @@ export function summarizeToolInput(name: string, input: unknown): string {
       return pick('id')
     case 'create_document':
       return [pick('categoryName'), pick('title')].filter(Boolean).join(' / ')
+    case 'append_journal':
+    case 'create_journal':
+      return [pick('day'), pick('title')].filter(Boolean).join(' / ')
     case 'search_documents':
     case 'search_files':
       return [pick('query') || pick('pattern'), pick('content')].filter(Boolean).join(' · ')

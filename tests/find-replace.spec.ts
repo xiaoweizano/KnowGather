@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest'
+import { Schema, type Node } from '@tiptap/pm/model'
+import { collectTextSegments, findMatches } from '../src/renderer/src/editor/core/findReplace'
+
+/**
+ * A paragraph-only schema is enough to exercise position mapping: positions
+ * depend on block structure, not on which marks exist.
+ */
+const schema = new Schema({
+  nodes: {
+    doc: { content: 'block+' },
+    paragraph: { content: 'inline*', group: 'block' },
+    text: { group: 'inline' },
+  },
+})
+
+function paragraph(text: string): Node {
+  return schema.node('paragraph', null, [schema.text(text)])
+}
+
+function documentWith(...texts: string[]): Node {
+  return schema.node('doc', null, texts.map(paragraph))
+}
+
+describe('find and replace matching', () => {
+  it('finds literal matches case-insensitively by default', () => {
+    const document = documentWith('Alpha beta', 'alpha gamma')
+    const segments = collectTextSegments(document)
+    expect(findMatches(segments, { query: 'alpha' })).toHaveLength(2)
+    expect(findMatches(segments, { query: 'ALPHA', caseSensitive: true })).toHaveLength(0)
+    expect(findMatches(segments, { query: 'Alpha', caseSensitive: true })).toHaveLength(1)
+  })
+
+  it('reports a range that covers the matched text in the document', () => {
+    const document = documentWith('hello world')
+    const [match] = findMatches(collectTextSegments(document), { query: 'world' })
+    expect(match).toBeDefined()
+    expect(document.textBetween(match!.from, match!.to)).toBe('world')
+  })
+
+  it('matches a phrase that spans two text runs', () => {
+    // A mark boundary splits the text node in ProseMirror; the phrase still has
+    // to match across it.
+    const split = schema.node('paragraph', null, [schema.text('bold '), schema.text('split')])
+    const document = schema.node('doc', null, [split])
+    const matches = findMatches(collectTextSegments(document), { query: 'bold split' })
+    expect(matches).toHaveLength(1)
+    expect(document.textBetween(matches[0]!.from, matches[0]!.to)).toBe('bold split')
+  })
+
+  it('does not match across paragraph boundaries', () => {
+    const document = documentWith('end of one', 'start of two')
+    // The word itself lives inside one paragraph; the range maps back to it.
+    const matches = findMatches(collectTextSegments(document), { query: 'one' })
+    expect(matches).toHaveLength(1)
+    expect(document.textBetween(matches[0]!.from, matches[0]!.to)).toBe('one')
+  })
+
+  it('supports whole-word matching for latin text', () => {
+    const document = documentWith('cat concatenate cat.')
+    const segments = collectTextSegments(document)
+    expect(findMatches(segments, { query: 'cat', wholeWord: true })).toHaveLength(2)
+  })
+
+  it('reports no matches for an empty query', () => {
+    expect(findMatches(collectTextSegments(documentWith('any')), { query: '  ' })).toEqual([])
+  })
+})

@@ -33,31 +33,43 @@ The name says what it does: scattered daily notes are meant to **gather** in one
 - Imports infer the entry's date from the file or folder name
 
 **Library**
-- Categories, tags, favourites, and search over titles and tags
+- Categories (drag to reorder), tags and favourites; filter by favourites or by tag from the sidebar
+- Full-text search across titles, tags and body text, with a snippet from the matching passage
 - Create documents from journal entries, or move them between categories
+- Deleted documents and entries go to the trash first, cleared automatically after 30 days or on demand
 
 **Editor**
 - Tiptap / ProseMirror, true WYSIWYG with Markdown input shortcuts
 - Math, Mermaid diagrams, callouts, toggles, columns
-- Tables (add/remove rows and columns), images, attachments, syntax-highlighted code
-- Heading folding, block numbering, find and replace, selection toolbar
+- Tables (add/remove rows and columns), images, attachments
+- Code blocks with syntax highlighting (JS/TS, Python, shell, SQL, HTML/CSS and more)
+- Paste or drop images to insert them, including screenshots straight from the clipboard
+- Heading folding, block numbering, selection toolbar
+- Find and replace (Ctrl+F): match case, whole word, one at a time or all at once
+- Clicking an attachment opens it in the system default application
 - Autosave with conflict detection; unsaved-changes guard on close
+- Version history: every save keeps the previous version (up to 20), with preview and restore
+- Export a single document as Markdown or PDF
 
 **AI assistant (tool-calling)**
 - Works with any OpenAI-compatible endpoint or the Anthropic Messages API (DeepSeek, Moonshot, OpenRouter, Ollama, self-hosted gateways, …)
 - **The model calls tools on its own** — no scope form to fill in. Say “summarise this week's journals” and it resolves the week's date range itself, lists and reads the entries, writes the report, and files it in the library if you ask
-- Four tool groups, 14 tools:
+- Four tool groups, 16 tools:
 
   | Group | Tools |
   |---|---|
-  | Knowledge base | `list_journals` `read_journal` `list_documents` `search_documents` `read_document` `list_categories` `create_document` `update_document` |
+  | Knowledge base | `list_journals` `read_journal` `list_documents` `search_documents` `read_document` `list_categories` `create_document` `update_document` `append_journal` `create_journal` |
   | Workspace files | `list_dir` `read_file` `search_files` `write_file` |
   | Shell | `run_command` |
   | Web | `fetch_url` |
 
-- Three permission modes: **confirm everything** (default), **block the dangerous ones**, **fully automatic**. Sixteen destructive command patterns (`rm -rf`, `git push --force`, `curl | sh`, …) always require confirmation, even in fully automatic mode
+- Three permission modes: **confirm everything** (default: every call asks), **block the dangerous ones** (reads run silently; writes and commands still ask), **fully automatic** (writes and commands run without asking)
+- Sixteen destructive command patterns (`rm -rf`, `git push --force`, `curl | sh`, …) always require confirmation, in every mode
 - Path escapes, symlink escapes and private-network addresses (SSRF) are rejected
 - Three-column workbench: conversation history, a transcript with expandable tool cards, and a workspace panel
+- Replies render as Markdown (headings, lists, code, tables)
+- Attach the open document as context so the assistant can polish or reorganise it directly
+- Conversation history and custom templates live in the data folder, not the browser cache
 
 **Other**
 - Activity heatmap on the home page (edits per day, past year)
@@ -67,6 +79,9 @@ The name says what it does: scattered daily notes are meant to **gather** in one
 - Every application shortcut can be rebound
 - Imports `.txt` `.text` `.log` `.md` `.markdown` `.mdown` `.docx`, from files, folders or `.zip` archives
 - Exports the whole database as a single JSON file
+- Full backup: one file with documents, journals, categories and every attachment, restorable on another machine
+- Automatic backups: periodic snapshots, keeping the latest seven
+- Links and `window.open` are refused and handed to the system browser; production builds ship a Content Security Policy
 
 ## Stack
 
@@ -76,7 +91,7 @@ The name says what it does: scattered daily notes are meant to **gather** in one
 | Front end | Vue 3 + TypeScript (strict) + Vite |
 | State | Pinia |
 | Editor | Tiptap 3 / ProseMirror |
-| Tests | Vitest (385 tests) |
+| Tests | Vitest (428 tests) |
 | Packaging | electron-builder (NSIS) |
 
 ## Development
@@ -103,24 +118,29 @@ Everything sits in Electron's `userData` directory (`%APPDATA%\shizhi\` on Windo
 
 | File | Contents |
 |---|---|
-| `shizhi-documents.json` | Documents, categories, journals (with version and revision) |
+| `shizhi-documents.json` | Index: metadata and search text for every document, journal and category |
+| `shizhi-records/` | Bodies and retained versions of each document and journal (one file per record) |
 | `shizhi-settings.json` | App settings (never the API key) |
-| `shizhi-ai.json` | Provider config (holds the key, kept separate on purpose) |
+| `shizhi-ai.json` | Provider config (the key is encrypted with the OS keystore) |
+| `shizhi-ai-conversations.json` | Assistant conversation history |
+| `shizhi-journal-templates.json` | Custom journal templates |
 | `shizhi-activity.json` | Editing activity |
 | `attachments/` | Images and files |
+| `backups/` | Automatic snapshot folders |
 
-Writes go through a temporary file and an atomic rename, so a crash never leaves a half-written database.
+Writes go through a temporary file and an atomic rename, so a crash never leaves a half-written database. A single-file database from an older build (schema 2) is upgraded on first launch, with the original kept as `.v2.bak`.
 
 ## Known limitations
 
 - Only Windows is packaged today; there is no macOS build target configured. The code carries macOS branches (title bar style and so on), but the packaging config would have to be added
 - No cloud sync; the schema keeps version and revision numbers so sync can be added later
+- On file systems without hard-link support (shared folders), snapshots fall back to copying attachments
 - The assistant needs your own endpoint and key — no model service is bundled
 
 ## Disclaimer
 
 - **Back up your data.** This software is provided “as is”, without warranty of any kind, express or implied, including but not limited to the warranties of merchantability, fitness for a particular purpose and non-infringement. The authors are not liable for any direct, indirect, incidental or consequential loss arising from the use of, or inability to use, this software.
-- **Your data lives only on this machine.** There is no server, no account and no automatic backup. Deleting the app's data directory, reinstalling the OS or a disk failure will lose it permanently — export a copy regularly from Settings → Data.
+- **Your data lives only on this machine.** There is no server, no account and no cloud backup. Automatic snapshots live in the same data folder and are lost with the disk; export a full backup from Settings → Data to another device regularly.
 - **The AI assistant sends content to a third party you configure.** While the assistant is in use, the conversation and whatever the tools read (journal text, document text, file contents, command output) are sent to the provider behind the endpoint you entered. How that provider stores and uses the content is outside this project's control. Judge for yourself before using it on sensitive material, or point it at a local model instead.
 - **The AI assistant can read and write files and run commands.** A model can be wrong, or be steered by a prompt injection, into modifying, overwriting or deleting files. The default mode is “confirm everything”; **running “fully automatic” on important directories is not recommended**. Damage caused by operations you approved is your responsibility.
 - **AI output is not authoritative.** Generated text may be factually wrong, outdated or inappropriate, and is not professional advice of any kind (legal, medical, financial, …). Verify before relying on it.

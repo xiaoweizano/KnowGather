@@ -29,6 +29,70 @@ export function documentExcerpt(document: TiptapDocument, limit = 120): string {
   return text.length > limit ? `${text.slice(0, limit)}…` : text
 }
 
+/**
+ * Plain text of the whole document, one space between blocks.
+ *
+ * Used for full-text search and for the character count stored with every
+ * summary, so both agree on what "the text" of a document is.
+ */
+export function documentPlainText(document: TiptapDocument): string {
+  const parts: string[] = []
+  const visit = (node: TiptapNode): void => {
+    if (typeof node.text === 'string') parts.push(node.text)
+    node.content?.forEach(visit)
+  }
+  document.content.forEach(visit)
+  return parts.join(' ').replace(/\s+/g, ' ').trim()
+}
+
+/** Non-whitespace character count, matching what the editor status bar shows. */
+export function countDocumentCharacters(content: TiptapDocument | undefined): number {
+  if (!content) return 0
+  let count = 0
+  const visit = (node: TiptapNode): void => {
+    if (typeof node.text === 'string') count += Array.from(node.text.replace(/\s/g, '')).length
+    node.content?.forEach(visit)
+  }
+  visit(content)
+  return count
+}
+
+/**
+ * Characters of a record that may or may not carry its body.
+ *
+ * Lists hand out summaries with a precomputed count; a full record falls back
+ * to walking its content.
+ */
+export function recordCharacters(record: { content?: TiptapDocument; characters?: number }): number {
+  return typeof record.characters === 'number' ? record.characters : countDocumentCharacters(record.content)
+}
+
+/** First headline of a Markdown body, for titles; '' when there is none. */
+export function firstMarkdownHeading(markdown: string): string {
+  for (const line of markdown.split('\n')) {
+    const heading = /^\s{0,3}#{1,6}\s+(.*)$/.exec(line)
+    if (heading) return heading[1]!.replace(/[*_`~]/g, '').trim()
+  }
+  return ''
+}
+
+/**
+ * Context around the first match of `query`, or null when it does not occur.
+ *
+ * Matching is a plain case-insensitive substring search rather than a token
+ * index: with CJK text a whitespace tokenizer would never match a phrase, and
+ * an in-memory scan of a few thousand documents is still instant.
+ */
+export function searchSnippet(text: string, query: string, radius = 60): string | null {
+  const needle = query.trim().toLocaleLowerCase('zh-CN')
+  if (!needle) return null
+  const index = text.toLocaleLowerCase('zh-CN').indexOf(needle)
+  if (index < 0) return null
+  const start = Math.max(0, index - radius)
+  const end = Math.min(text.length, index + needle.length + radius)
+  return `${start > 0 ? '…' : ''}${text.slice(start, end)}${end < text.length ? '…' : ''}`
+}
+
 function renderBlock(node: TiptapNode, depth = 0): string {
   switch (node.type) {
     case 'paragraph':

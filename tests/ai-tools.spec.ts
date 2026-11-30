@@ -175,13 +175,18 @@ describe('shell command danger classification', () => {
     expect(classifyDangerousCommand(command)).toBeNull()
   })
 
-  it('forces confirmation for destructive commands in dangerous mode', () => {
+  it('asks before writes and commands in dangerous mode, but never for reads', () => {
     expect(needsApproval('dangerous', 'execute')).toBe(true)
-    expect(needsApproval('dangerous', 'write')).toBe(false)
-    expect(needsApproval('dangerous', 'write', true)).toBe(true)
+    expect(needsApproval('dangerous', 'write')).toBe(true)
     expect(needsApproval('dangerous', 'read')).toBe(false)
     expect(needsApproval('always', 'read')).toBe(true)
+  })
+
+  it('still stops destructive commands in auto mode', () => {
+    expect(needsApproval('auto', 'read')).toBe(false)
+    expect(needsApproval('auto', 'write')).toBe(false)
     expect(needsApproval('auto', 'execute')).toBe(false)
+    expect(needsApproval('auto', 'execute', true)).toBe(true)
   })
 
   it('summarises the argument that matters for each tool', () => {

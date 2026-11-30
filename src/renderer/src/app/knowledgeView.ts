@@ -1,4 +1,4 @@
-import type { DocumentRecord, JournalRecord } from '../../../shared/document'
+import type { DocumentSummary, JournalSummary } from '../../../shared/document'
 import { currentLocale, translateIn } from '../i18n'
 
 export interface CategoryCount {
@@ -15,7 +15,7 @@ export interface KnowledgeEntry {
   categoryId: string | null
   tags: string[]
   updatedAt: string
-  record: DocumentRecord | JournalRecord
+  record: DocumentSummary | JournalSummary
 }
 
 export interface KnowledgeFilter {
@@ -24,8 +24,8 @@ export interface KnowledgeFilter {
 }
 
 export function buildCategoryCounts(
-  documents: readonly DocumentRecord[],
-  journals: readonly JournalRecord[],
+  documents: readonly DocumentSummary[],
+  journals: readonly JournalSummary[],
   includeAll = false,
 ): CategoryCount[] {
   const categoryIds: (string | null)[] = [null]
@@ -48,21 +48,21 @@ export function buildCategoryCounts(
   return counts
 }
 
-function toEntry(record: DocumentRecord | JournalRecord, kind: KnowledgeEntry['kind']): KnowledgeEntry {
+function toEntry(record: DocumentSummary | JournalSummary, kind: KnowledgeEntry['kind']): KnowledgeEntry {
   return {
     id: record.id,
     kind,
     title: record.title,
     categoryId: record.categoryId,
-    tags: kind === 'document' ? (record as DocumentRecord).tags : [],
+    tags: kind === 'document' ? (record as DocumentSummary).tags : [],
     updatedAt: record.updatedAt,
     record,
   }
 }
 
 export function filterKnowledgeEntries(
-  documents: readonly DocumentRecord[],
-  journals: readonly JournalRecord[],
+  documents: readonly DocumentSummary[],
+  journals: readonly JournalSummary[],
   filter: KnowledgeFilter,
 ): KnowledgeEntry[] {
   const query = filter.query.trim().toLocaleLowerCase('zh-CN')

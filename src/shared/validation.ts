@@ -33,6 +33,7 @@ export function validateCategorySavePayload(value: unknown): CategorySavePayload
   return {
     ...(candidate.id === undefined ? {} : { id: expectNonEmptyString(candidate.id, 'id') }),
     name,
+    ...(candidate.order === undefined ? {} : { order: expectNonNegativeInteger(candidate.order, 'order') }),
   }
 }
 

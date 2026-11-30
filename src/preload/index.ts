@@ -8,22 +8,40 @@ const api: ShizhiApi = {
     get: (id) => ipcRenderer.invoke(IPC_CHANNELS.documentsGet, id) as ReturnType<ShizhiApi['documents']['get']>,
     save: (payload) => ipcRenderer.invoke(IPC_CHANNELS.documentsSave, payload) as ReturnType<ShizhiApi['documents']['save']>,
     remove: (id) => ipcRenderer.invoke(IPC_CHANNELS.documentsRemove, id) as ReturnType<ShizhiApi['documents']['remove']>,
+    listDeleted: () => ipcRenderer.invoke(IPC_CHANNELS.documentsListDeleted) as ReturnType<ShizhiApi['documents']['listDeleted']>,
   },
   categories: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.categoriesList) as ReturnType<ShizhiApi['categories']['list']>,
     save: (payload) => ipcRenderer.invoke(IPC_CHANNELS.categoriesSave, payload) as ReturnType<ShizhiApi['categories']['save']>,
     remove: (id) => ipcRenderer.invoke(IPC_CHANNELS.categoriesRemove, id) as ReturnType<ShizhiApi['categories']['remove']>,
+    reorder: (ids) => ipcRenderer.invoke(IPC_CHANNELS.categoriesReorder, ids) as ReturnType<ShizhiApi['categories']['reorder']>,
   },
   journals: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.journalsList) as ReturnType<ShizhiApi['journals']['list']>,
     get: (id) => ipcRenderer.invoke(IPC_CHANNELS.journalsGet, id) as ReturnType<ShizhiApi['journals']['get']>,
     save: (payload) => ipcRenderer.invoke(IPC_CHANNELS.journalsSave, payload) as ReturnType<ShizhiApi['journals']['save']>,
     remove: (id) => ipcRenderer.invoke(IPC_CHANNELS.journalsRemove, id) as ReturnType<ShizhiApi['journals']['remove']>,
+    listDeleted: () => ipcRenderer.invoke(IPC_CHANNELS.journalsListDeleted) as ReturnType<ShizhiApi['journals']['listDeleted']>,
+  },
+  trash: {
+    restore: (kind, id) => ipcRenderer.invoke(IPC_CHANNELS.trashRestore, kind, id) as ReturnType<ShizhiApi['trash']['restore']>,
+    purge: (kind, id) => ipcRenderer.invoke(IPC_CHANNELS.trashPurge, kind, id) as ReturnType<ShizhiApi['trash']['purge']>,
+  },
+  history: {
+    list: (kind, id) => ipcRenderer.invoke(IPC_CHANNELS.historyList, kind, id) as ReturnType<ShizhiApi['history']['list']>,
+    get: (kind, id, version) =>
+      ipcRenderer.invoke(IPC_CHANNELS.historyGet, kind, id, version) as ReturnType<ShizhiApi['history']['get']>,
+  },
+  search: {
+    query: (text, limit) => ipcRenderer.invoke(IPC_CHANNELS.searchQuery, text, limit) as ReturnType<ShizhiApi['search']['query']>,
   },
   attachments: {
     pickImages: () => ipcRenderer.invoke(IPC_CHANNELS.attachmentsPickImages) as ReturnType<ShizhiApi['attachments']['pickImages']>,
     pickFiles: () => ipcRenderer.invoke(IPC_CHANNELS.attachmentsPickFiles) as ReturnType<ShizhiApi['attachments']['pickFiles']>,
     saveImage: (payload) => ipcRenderer.invoke(IPC_CHANNELS.attachmentsSaveImage, payload) as ReturnType<ShizhiApi['attachments']['saveImage']>,
+    addBytes: (payload) => ipcRenderer.invoke(IPC_CHANNELS.attachmentsAddBytes, payload) as ReturnType<ShizhiApi['attachments']['addBytes']>,
+    open: (url) => ipcRenderer.invoke(IPC_CHANNELS.attachmentsOpen, url) as ReturnType<ShizhiApi['attachments']['open']>,
+    saveAs: (url) => ipcRenderer.invoke(IPC_CHANNELS.attachmentsSaveAs, url) as ReturnType<ShizhiApi['attachments']['saveAs']>,
   },
   imports: {
     pick: (request) => ipcRenderer.invoke(IPC_CHANNELS.importsPick, request) as ReturnType<ShizhiApi['imports']['pick']>,
@@ -43,6 +61,20 @@ const api: ShizhiApi = {
       ipcRenderer.on(IPC_CHANNELS.appNavigate, handler)
       return () => ipcRenderer.removeListener(IPC_CHANNELS.appNavigate, handler)
     },
+  },
+  export: {
+    documentMarkdown: (id, suggestedName) =>
+      ipcRenderer.invoke(IPC_CHANNELS.documentsExportMarkdown, id, suggestedName) as ReturnType<ShizhiApi['export']['documentMarkdown']>,
+    journalMarkdown: (id, suggestedName) =>
+      ipcRenderer.invoke(IPC_CHANNELS.journalsExportMarkdown, id, suggestedName) as ReturnType<ShizhiApi['export']['journalMarkdown']>,
+    pdf: (payload) => ipcRenderer.invoke(IPC_CHANNELS.printDocument, payload) as ReturnType<ShizhiApi['export']['pdf']>,
+  },
+  backup: {
+    export: () => ipcRenderer.invoke(IPC_CHANNELS.backupExport) as ReturnType<ShizhiApi['backup']['export']>,
+    import: () => ipcRenderer.invoke(IPC_CHANNELS.backupImport) as ReturnType<ShizhiApi['backup']['import']>,
+    list: () => ipcRenderer.invoke(IPC_CHANNELS.backupList) as ReturnType<ShizhiApi['backup']['list']>,
+    create: () => ipcRenderer.invoke(IPC_CHANNELS.backupCreate) as ReturnType<ShizhiApi['backup']['create']>,
+    openFolder: () => ipcRenderer.invoke(IPC_CHANNELS.backupOpenFolder) as Promise<void>,
   },
   update: {
     check: (feedUrl) => ipcRenderer.invoke(IPC_CHANNELS.updateCheck, feedUrl) as ReturnType<ShizhiApi['update']['check']>,
@@ -72,6 +104,10 @@ const api: ShizhiApi = {
       ipcRenderer.on(IPC_CHANNELS.aiDocumentsChanged, listener)
       return () => ipcRenderer.removeListener(IPC_CHANNELS.aiDocumentsChanged, listener)
     },
+    loadConversations: () => ipcRenderer.invoke(IPC_CHANNELS.aiLoadConversations) as Promise<unknown>,
+    saveConversations: (data) => ipcRenderer.invoke(IPC_CHANNELS.aiSaveConversations, data) as Promise<void>,
+    loadTemplates: () => ipcRenderer.invoke(IPC_CHANNELS.aiLoadTemplates) as Promise<unknown>,
+    saveTemplates: (data) => ipcRenderer.invoke(IPC_CHANNELS.aiSaveTemplates, data) as Promise<void>,
   },
   workspace: {
     pick: () => ipcRenderer.invoke(IPC_CHANNELS.workspacePick) as Promise<string | null>,

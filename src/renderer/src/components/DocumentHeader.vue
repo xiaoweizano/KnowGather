@@ -15,6 +15,9 @@ const emit = defineEmits<{
   removeTag: [tag: string]
   createDocument: []
   deleteDocument: []
+  exportMarkdown: []
+  exportPdf: []
+  openHistory: []
 }>()
 
 const { t, locale } = useI18n()
@@ -167,6 +170,15 @@ onBeforeUnmount(() => {
         <div v-if="moreMenuOpen" class="more-menu" role="menu">
           <button type="button" role="menuitem" @click="moreMenuOpen = false; emit('createDocument')">
             <AppIcon name="filePlus" :size="15" /> {{ t('document.newDocument') }}
+          </button>
+          <button type="button" role="menuitem" @click="moreMenuOpen = false; emit('exportMarkdown')">
+            <AppIcon name="file" :size="15" /> {{ t('export.markdown') }}
+          </button>
+          <button type="button" role="menuitem" @click="moreMenuOpen = false; emit('exportPdf')">
+            <AppIcon name="file" :size="15" /> {{ t('export.pdf') }}
+          </button>
+          <button type="button" role="menuitem" @click="moreMenuOpen = false; emit('openHistory')">
+            <AppIcon name="clock" :size="15" /> {{ t('history.open') }}
           </button>
           <button type="button" role="menuitem" class="danger" @click="moreMenuOpen = false; emit('deleteDocument')">
             <AppIcon name="trash" :size="15" /> {{ t('document.deleteDocument') }}

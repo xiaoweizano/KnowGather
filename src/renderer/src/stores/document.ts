@@ -7,12 +7,18 @@ import {
   type CategoryRecord,
   type DocumentRecord,
   type DocumentSavePayload,
+  type DocumentSummary,
   type JournalRecord,
   type JournalSavePayload,
+  type JournalSummary,
+  type RecordKind,
+  type RevisionSummary,
+  type SearchHit,
   type TiptapDocument,
   type TiptapNode,
 } from '../../../shared/document'
 import { dayKeyToLocalNoonIso, type ActivityPayload } from '../../../shared/settings'
+import { countDocumentCharacters as countCharacters, documentToPlainMarkdown } from '../../../shared/documentText'
 import { getShizhiApi } from '../services/api'
 import { AutoSaveController, type AutoSaveState } from '../services/autosave'
 import { dataUrlToBytes, htmlToDocument, isDocumentEmpty } from '../services/importService'
@@ -64,12 +70,40 @@ const idleSaveState = (): AutoSaveState => ({
   lastSavedAt: null,
 })
 
+/** Keeps a list entry in step with a record that was just saved. */
+function summaryOfDocument(record: DocumentRecord): DocumentSummary {
+  const { content, ...metadata } = record
+  return {
+    ...metadata,
+    characters: countCharacters(content),
+    excerpt: documentToPlainMarkdown(content).replace(/\s+/g, ' ').slice(0, 120),
+  }
+}
+
+function summaryOfJournal(record: JournalRecord): JournalSummary {
+  const { content, ...metadata } = record
+  return {
+    ...metadata,
+    characters: countCharacters(content),
+    excerpt: documentToPlainMarkdown(content).replace(/\s+/g, ' ').slice(0, 120),
+  }
+}
+
+function mergeSummary<T extends { id: string }>(list: T[], summary: T): T[] {
+  return list.some((entry) => entry.id === summary.id)
+    ? list.map((entry) => entry.id === summary.id ? summary : entry)
+    : [...list, summary]
+}
+
 export const useDocumentStore = defineStore('document', () => {
   const api = getShizhiApi()
   const current = ref<DocumentRecord | null>(null)
-  const documents = ref<DocumentRecord[]>([])
+  // Lists carry metadata only; the body of the open record is `current`.
+  const documents = ref<DocumentSummary[]>([])
   const categories = ref<CategoryRecord[]>([])
-  const journals = ref<JournalRecord[]>([])
+  const journals = ref<JournalSummary[]>([])
+  const deletedDocuments = ref<DocumentSummary[]>([])
+  const deletedJournals = ref<JournalSummary[]>([])
   const currentJournal = ref<JournalRecord | null>(null)
   const loading = ref(true)
   const error = ref<string | null>(null)
@@ -134,7 +168,9 @@ export const useDocumentStore = defineStore('document', () => {
       documents.value = sortByUpdatedAt(storedDocuments)
       categories.value = [...storedCategories]
       journals.value = sortByUpdatedAt(storedJournals)
-      current.value = documents.value[0] ?? null
+      // The first document's body lives outside the list; open it explicitly.
+      const first = documents.value[0]
+      current.value = first ? await loadDocumentBody(first.id) : null
       saveState.value = current.value
         ? savedStateFor(current.value.revision, current.value.version, current.value.updatedAt)
         : idleSaveState()
@@ -168,25 +204,37 @@ export const useDocumentStore = defineStore('document', () => {
       categories.value = [...storedCategories]
       journals.value = sortByUpdatedAt(storedJournals)
       // Keep the open records if they still exist, with their newest revision.
+      // Lists only carry summaries now, so an unchanged record is refreshed
+      // from its own body rather than from the list entry.
       if (current.value) {
         const fresh = documents.value.find((document) => document.id === current.value?.id)
-        if (fresh && fresh.revision <= current.value.revision) {
+        if (fresh && fresh.revision > current.value.revision) {
           // The editor holds newer unsaved state; leave it alone.
-        } else if (fresh) {
-          current.value = fresh
+          const body = await loadDocumentBody(fresh.id)
+          if (body) current.value = body
         }
       }
       if (currentJournal.value) {
         const fresh = journals.value.find((journal) => journal.id === currentJournal.value?.id)
-        if (fresh && fresh.revision <= currentJournal.value.revision) {
+        if (fresh && fresh.revision > currentJournal.value.revision) {
           // Same rule: an in-flight edit wins over the reloaded copy.
-        } else if (fresh) {
-          currentJournal.value = fresh
+          const body = await loadJournalBody(fresh.id)
+          if (body) currentJournal.value = body
         }
       }
     } catch {
       // A failed refresh leaves the previous lists in place.
     }
+  }
+
+  /** Reads one document body; null when it was deleted in the meantime. */
+  async function loadDocumentBody(id: string): Promise<DocumentRecord | null> {
+    const stored = await api.documents.get(id)
+    return stored
+  }
+
+  async function loadJournalBody(id: string): Promise<JournalRecord | null> {
+    return api.journals.get(id)
   }
 
   /**
@@ -228,7 +276,7 @@ export const useDocumentStore = defineStore('document', () => {
     try {
       const receipt = await api.documents.save(toSavePayload(record))
       const saved = { ...record, revision: receipt.revision, version: receipt.version, updatedAt: receipt.savedAt }
-      documents.value = sortByUpdatedAt([...documents.value, saved])
+      documents.value = sortByUpdatedAt(mergeSummary(documents.value, summaryOfDocument(saved)))
       current.value = saved
       error.value = null
       saveState.value = savedStateFor(receipt.revision, receipt.version, receipt.savedAt)
@@ -243,9 +291,13 @@ export const useDocumentStore = defineStore('document', () => {
     if (current.value?.id === id && !(await saveNow())) return false
     try {
       await api.documents.remove(id)
+      const removed = documents.value.find((document) => document.id === id)
       documents.value = documents.value.filter((document) => document.id !== id)
+      if (removed) deletedDocuments.value = [removed, ...deletedDocuments.value]
       if (current.value?.id === id) {
-        current.value = documents.value[0] ?? null
+        // The next body must be fetched; the list only holds metadata.
+        const next = documents.value[0]
+        current.value = next ? await loadDocumentBody(next.id) : null
         saveState.value = current.value
           ? savedStateFor(current.value.revision, current.value.version, current.value.updatedAt)
           : idleSaveState()
@@ -255,6 +307,120 @@ export const useDocumentStore = defineStore('document', () => {
     } catch (cause) {
       error.value = message(cause, '删除文档失败')
       return false
+    }
+  }
+
+  /** Reads the trash lists from disk; used when the trash view opens. */
+  async function refreshTrash(): Promise<void> {
+    try {
+      const [documents_, journals_] = await Promise.all([
+        api.documents.listDeleted(),
+        api.journals.listDeleted(),
+      ])
+      deletedDocuments.value = documents_
+      deletedJournals.value = journals_
+    } catch {
+      // The trash is a secondary view; a failed read leaves it as it was.
+    }
+  }
+
+  /** Puts a deleted record back and refreshes the lists it belongs to. */
+  async function restoreRecord(kind: RecordKind, id: string): Promise<boolean> {
+    try {
+      const restored = await api.trash.restore(kind, id)
+      if (!restored) return false
+      await refreshLists()
+      await refreshTrash()
+      error.value = null
+      return true
+    } catch (cause) {
+      error.value = message(cause, '恢复失败')
+      return false
+    }
+  }
+
+  /** Deletes a trashed record permanently. */
+  async function purgeRecord(kind: RecordKind, id: string): Promise<boolean> {
+    try {
+      await api.trash.purge(kind, id)
+      if (kind === 'document') deletedDocuments.value = deletedDocuments.value.filter((entry) => entry.id !== id)
+      else deletedJournals.value = deletedJournals.value.filter((entry) => entry.id !== id)
+      error.value = null
+      return true
+    } catch (cause) {
+      error.value = message(cause, '彻底删除失败')
+      return false
+    }
+  }
+
+  /** Version history of a record, newest first. */
+  async function listRevisions(kind: RecordKind, id: string): Promise<RevisionSummary[]> {
+    try {
+      return await api.history.list(kind, id)
+    } catch (cause) {
+      error.value = message(cause, '读取历史版本失败')
+      return []
+    }
+  }
+
+  /** Restores one version's body into the record, as a new save. */
+  async function restoreRevision(kind: RecordKind, id: string, version: number): Promise<boolean> {
+    try {
+      const content = await api.history.get(kind, id, version)
+      if (!content) {
+        error.value = '该版本内容已不存在'
+        return false
+      }
+      if (kind === 'document') {
+        const fresh = await api.documents.get(id)
+        if (!fresh) return false
+        if (id === current.value?.id) {
+          // Land the restored body in the editor; autosave persists it.
+          updateContent(content)
+          return await saveNow()
+        }
+        const updated: DocumentRecord = { ...fresh, content, revision: fresh.revision + 1 }
+        const receipt = await api.documents.save(toSavePayload(updated))
+        if (receipt.revision !== updated.revision) {
+          error.value = '文档已在别处更新，请重试'
+          return false
+        }
+        const saved = { ...updated, revision: receipt.revision, version: receipt.version, updatedAt: receipt.savedAt }
+        documents.value = sortByUpdatedAt(mergeSummary(documents.value, summaryOfDocument(saved)))
+        error.value = null
+        return true
+      }
+      const fresh = await api.journals.get(id)
+      if (!fresh) return false
+      const updated: JournalRecord = { ...fresh, content, revision: fresh.revision + 1 }
+      const receipt = await api.journals.save(toJournalSavePayload(updated))
+      if (receipt.revision !== updated.revision) {
+        error.value = '日志已在别处更新，请重试'
+        return false
+      }
+      const saved = { ...updated, revision: receipt.revision, version: receipt.version, updatedAt: receipt.savedAt }
+      journals.value = sortByUpdatedAt(mergeSummary(journals.value, summaryOfJournal(saved)))
+      if (currentJournal.value?.id === id) currentJournal.value = saved
+      else if (journalSaveState.value.savedRevision && currentJournal.value?.id === id) {
+        journalSaveState.value = savedStateFor(receipt.revision, receipt.version, receipt.savedAt)
+      }
+      error.value = null
+      return true
+    } catch (cause) {
+      error.value = message(cause, '恢复历史版本失败')
+      return false
+    }
+  }
+
+  /** Full-text search over titles, tags and bodies. */
+  async function searchAll(text: string, limit = 40): Promise<SearchHit[]> {
+    const query = text.trim()
+    if (!query) return []
+    try {
+      return await api.search.query(query, limit)
+    } catch {
+      // Search failures are reported by an empty result; the box stays usable.
+      return []
     }
   }
 
@@ -295,16 +461,13 @@ export const useDocumentStore = defineStore('document', () => {
     if (isCurrent) {
       target = current.value
     } else {
-      // Prefer the list entry so a missing id is reported immediately, then
-      // confirm the write actually landed by comparing the receipt revision.
-      target = documents.value.find((document) => document.id === id)
-      if (!target) {
-        try {
-          target = await api.documents.get(id)
-        } catch (cause) {
-          error.value = message(cause, errorLabel)
-          return false
-        }
+      // The list only carries metadata; a patch has to start from the body.
+      // The receipt revision still confirms the write landed.
+      try {
+        target = await api.documents.get(id)
+      } catch (cause) {
+        error.value = message(cause, errorLabel)
+        return false
       }
     }
     if (!target) {
@@ -325,7 +488,7 @@ export const useDocumentStore = defineStore('document', () => {
         return false
       }
       const saved = { ...updated, revision: receipt.revision, version: receipt.version, updatedAt: receipt.savedAt }
-      documents.value = sortByUpdatedAt(documents.value.map((document) => document.id === id ? saved : document))
+      documents.value = sortByUpdatedAt(mergeSummary(documents.value, summaryOfDocument(saved)))
       if (isCurrent) {
         current.value = saved
         saveState.value = savedStateFor(receipt.revision, receipt.version, receipt.savedAt)
@@ -334,6 +497,20 @@ export const useDocumentStore = defineStore('document', () => {
       return true
     } catch (cause) {
       error.value = message(cause, errorLabel)
+      return false
+    }
+  }
+
+  /** Persists a new category order (drag and drop in the sidebar). */
+  async function reorderCategories(ids: string[]): Promise<boolean> {
+    // Optimistic: the sidebar already animates the moved row; a failure rolls
+    // the list back to whatever the main process reports.
+    try {
+      categories.value = await api.categories.reorder(ids)
+      error.value = null
+      return true
+    } catch (cause) {
+      error.value = message(cause, '调整分类顺序失败')
       return false
     }
   }
@@ -362,14 +539,12 @@ export const useDocumentStore = defineStore('document', () => {
     if (isCurrent) {
       target = currentJournal.value
     } else {
-      target = journals.value.find((journal) => journal.id === id)
-      if (!target) {
-        try {
-          target = await api.journals.get(id)
-        } catch (cause) {
-          error.value = message(cause, errorLabel)
-          return false
-        }
+      // The list only carries metadata; a patch has to start from the body.
+      try {
+        target = await api.journals.get(id)
+      } catch (cause) {
+        error.value = message(cause, errorLabel)
+        return false
       }
     }
     if (!target) {
@@ -390,7 +565,7 @@ export const useDocumentStore = defineStore('document', () => {
         return false
       }
       const saved = { ...updated, revision: receipt.revision, version: receipt.version, updatedAt: receipt.savedAt }
-      journals.value = sortByUpdatedAt(journals.value.map((journal) => journal.id === id ? saved : journal))
+      journals.value = sortByUpdatedAt(mergeSummary(journals.value, summaryOfJournal(saved)))
       if (isCurrent) {
         currentJournal.value = saved
         journalSaveState.value = savedStateFor(receipt.revision, receipt.version, receipt.savedAt)
@@ -439,9 +614,10 @@ export const useDocumentStore = defineStore('document', () => {
       documents.value = sortByUpdatedAt(storedDocuments)
       categories.value = [...storedCategories]
       journals.value = sortByUpdatedAt(storedJournals)
-      current.value = currentDocumentId
-        ? documents.value.find((document) => document.id === currentDocumentId) ?? null
-        : null
+      const reopened = currentDocumentId
+        ? documents.value.find((document) => document.id === currentDocumentId)
+        : undefined
+      current.value = reopened ? await loadDocumentBody(reopened.id) : null
       saveState.value = current.value
         ? savedStateFor(current.value.revision, current.value.version, current.value.updatedAt)
         : idleSaveState()
@@ -482,7 +658,7 @@ export const useDocumentStore = defineStore('document', () => {
         createdAt: receipt.savedAt,
         updatedAt: receipt.savedAt,
       }
-      journals.value = sortByUpdatedAt([...journals.value, saved])
+      journals.value = sortByUpdatedAt(mergeSummary(journals.value, summaryOfJournal(saved)))
       error.value = null
       return saved
     } catch (cause) {
@@ -569,13 +745,15 @@ export const useDocumentStore = defineStore('document', () => {
     if (!currentJournal.value || journalSaveState.value.savedRevision !== savedRevision) return
     const saved = { ...currentJournal.value, revision: savedRevision, version: savedVersion, updatedAt: savedAt }
     currentJournal.value = saved
-    journals.value = sortByUpdatedAt(journals.value.map((journal) => journal.id === saved.id ? saved : journal))
+    journals.value = sortByUpdatedAt(mergeSummary(journals.value, summaryOfJournal(saved)))
   }
 
   async function deleteJournal(id: string): Promise<boolean> {
     try {
       await api.journals.remove(id)
+      const removed = journals.value.find((journal) => journal.id === id)
       journals.value = journals.value.filter((journal) => journal.id !== id)
+      if (removed) deletedJournals.value = [removed, ...deletedJournals.value]
       if (currentJournal.value?.id === id) closeJournal()
       error.value = null
       return true
@@ -600,9 +778,8 @@ export const useDocumentStore = defineStore('document', () => {
     const isCurrent = currentJournal.value?.id === journalId
     if (isCurrent && !(await saveJournalNow())) return null
 
-    const journal = isCurrent
-      ? currentJournal.value
-      : journals.value.find((entry) => entry.id === journalId) ?? await api.journals.get(journalId)
+    // A list entry carries no body; open the journal when it is not in front.
+    const journal = isCurrent ? currentJournal.value : await loadJournalBody(journalId)
     if (!journal) {
       error.value = '日志不存在或已被删除'
       return null
@@ -611,9 +788,8 @@ export const useDocumentStore = defineStore('document', () => {
     const title = input.title?.trim() || journal.title
     const categoryId = input.categoryId === undefined ? journal.categoryId : input.categoryId
 
-    const linked = journal.documentId
-      ? documents.value.find((document) => document.id === journal.documentId) ?? await api.documents.get(journal.documentId)
-      : null
+    // The linked document's body also lives outside the list.
+    const linked = journal.documentId ? await loadDocumentBody(journal.documentId) : null
 
     const document = linked
       ? await replaceDocumentContent(linked, title, categoryId, journal.content)
@@ -637,11 +813,10 @@ export const useDocumentStore = defineStore('document', () => {
   ): Promise<DocumentRecord | null> {
     if (target.id === current.value?.id && !(await saveNow())) return null
     // Read back the revision the save just wrote: a stale snapshot would be
-    // rejected by the repository's out-of-order guard. Non-current documents
-    // are re-read for the same reason `patchDocument` does it.
-    const fresh = target.id === current.value?.id
-      ? current.value
-      : await api.documents.get(target.id) ?? target
+    // rejected by the repository's out-of-order guard. Re-read regardless of
+    // whether it is the open document, because the caller may only hold a
+    // summary (lists no longer carry bodies).
+    const fresh = await api.documents.get(target.id) ?? (target.id === current.value?.id ? current.value : null)
     if (!fresh) {
       error.value = '文档不存在或已被删除'
       return null
@@ -662,7 +837,7 @@ export const useDocumentStore = defineStore('document', () => {
         return null
       }
       const saved = { ...updated, revision: receipt.revision, version: receipt.version, updatedAt: receipt.savedAt }
-      documents.value = sortByUpdatedAt(documents.value.map((document) => document.id === saved.id ? saved : document))
+      documents.value = sortByUpdatedAt(mergeSummary(documents.value, summaryOfDocument(saved)))
       if (current.value?.id === saved.id) {
         current.value = saved
         saveState.value = savedStateFor(receipt.revision, receipt.version, receipt.savedAt)
@@ -789,7 +964,7 @@ export const useDocumentStore = defineStore('document', () => {
     }
 
     if (created.length) {
-      journals.value = sortByUpdatedAt([...journals.value, ...created])
+      journals.value = sortByUpdatedAt(created.reduce((list, entry) => mergeSummary(list, summaryOfJournal(entry)), journals.value))
       error.value = null
       await refreshActivity()
     }
@@ -928,7 +1103,7 @@ export const useDocumentStore = defineStore('document', () => {
     if (!current.value || saveState.value.savedRevision !== savedRevision) return
     const saved = { ...current.value, revision: savedRevision, version: savedVersion, updatedAt: savedAt }
     current.value = saved
-    documents.value = sortByUpdatedAt(documents.value.map((document) => document.id === saved.id ? saved : document))
+    documents.value = sortByUpdatedAt(mergeSummary(documents.value, summaryOfDocument(saved)))
   }
 
   function dispose(): void {
@@ -943,6 +1118,8 @@ export const useDocumentStore = defineStore('document', () => {
     documents,
     categories,
     journals,
+    deletedDocuments,
+    deletedJournals,
     currentJournal,
     loading,
     error,
@@ -956,6 +1133,13 @@ export const useDocumentStore = defineStore('document', () => {
     wordCount,
     initialize,
     refreshLists,
+    refreshTrash,
+    restoreRecord,
+    purgeRecord,
+    listRevisions,
+    restoreRevision,
+    searchAll,
+    reorderCategories,
     selectDocument,
     createDocument,
     deleteDocument,
@@ -1085,12 +1269,5 @@ function message(error: unknown, fallback: string): string {
 }
 
 export function countDocumentCharacters(content: TiptapDocument | undefined): number {
-  if (!content) return 0
-  let count = 0
-  const visit = (node: { text?: string; content?: Array<{ text?: string; content?: unknown[] }> }): void => {
-    if (typeof node.text === 'string') count += Array.from(node.text.replace(/\s/g, '')).length
-    node.content?.forEach((child) => visit(child as typeof node))
-  }
-  visit(content)
-  return count
+  return countCharacters(content)
 }

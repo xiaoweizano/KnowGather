@@ -1,5 +1,10 @@
 import type { AiToolDefinition, AiToolDanger } from '../../shared/ai.js'
-import type { TiptapDocument } from '../../shared/document.js'
+import type {
+  DocumentSummary,
+  JournalSummary,
+  SearchHit,
+  TiptapDocument,
+} from '../../shared/document.js'
 
 /** Everything a tool needs about the app state it is allowed to touch. */
 export interface ToolContext {
@@ -21,16 +26,24 @@ export interface ToolContext {
  *
  * Declared structurally rather than importing `AtomicDocumentRepository`, so the
  * tool tests can pass a plain in-memory object instead of a temp directory.
+ * Lists may return summaries (no body); the tools that need text open the
+ * record with `get`/`getJournal` or use the stored `characters` count.
  */
 export interface KnowledgeApi {
-  list(): Promise<KnowledgeDocument[]>
+  list(): Promise<KnowledgeDocumentSummary[]>
   get(id: string): Promise<KnowledgeDocument | null>
-  listJournals(): Promise<KnowledgeJournal[]>
+  listJournals(): Promise<KnowledgeJournalSummary[]>
   getJournal(id: string): Promise<KnowledgeJournal | null>
   listCategories(): Promise<KnowledgeCategory[]>
   saveCategory(payload: { id?: string; name: string }): Promise<KnowledgeCategory>
   save(payload: KnowledgeSavePayload): Promise<{ revision: number; version: number; savedAt: string; created?: boolean }>
+  saveJournal?(payload: KnowledgeJournalSavePayload): Promise<{ revision: number; version: number; savedAt: string; created?: boolean }>
+  /** Full-text search over both kinds, so the model sees one result list. */
+  search?(query: string, limit?: number): Promise<SearchHit[]>
 }
+
+export type KnowledgeDocumentSummary = DocumentSummary
+export type KnowledgeJournalSummary = JournalSummary
 
 export interface KnowledgeDocument {
   id: string
@@ -72,6 +85,18 @@ export interface KnowledgeSavePayload {
   revision: number
   version: number
   sourceJournalId?: string | null
+}
+
+/** Journal writes reuse the repository's save payload. */
+export interface KnowledgeJournalSavePayload {
+  id: string
+  title: string
+  categoryId: string | null
+  content: TiptapDocument
+  revision: number
+  version: number
+  createdAt?: string
+  documentId?: string | null
 }
 
 export interface AiTool {

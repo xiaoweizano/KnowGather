@@ -82,12 +82,15 @@ describe('schema v2 knowledge repository', () => {
     }))
     expect(await repository.get('doc-deleted')).toBeNull()
 
+    // The upgrade keeps the v2 file beside the new index as the complete copy.
     const raw = JSON.parse(await readFile(path.join(directory, 'shizhi-documents.json'), 'utf8'))
-    expect(raw.schemaVersion).toBe(2)
-    expect(raw.documents['doc-v1'].content.content[0].content[0].text).toBe('保留我')
+    expect(raw.schemaVersion).toBe(3)
     expect(raw.documents['doc-deleted'].deletedAt).toBe('2026-01-03T00:00:00.000Z')
     expect(raw.categories).toEqual({})
     expect(raw.journalEntries).toEqual({})
+    const legacy = JSON.parse(await readFile(path.join(directory, 'shizhi-documents.json.v1.bak'), 'utf8'))
+    expect(legacy.schemaVersion).toBe(1)
+    expect(legacy.documents['doc-v1'].content.content[0].content[0].text).toBe('保留我')
   })
 
   it('fails loudly for unknown schemas and malformed persisted records', async () => {

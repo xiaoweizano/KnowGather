@@ -2,8 +2,9 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { isTiptapDocument, type TiptapDocument } from '../../../shared/document'
 import { BUILTIN_JOURNAL_TEMPLATES, CUSTOM_TEMPLATE_TONE, type JournalTemplate } from '../app/journalTemplates'
+import { getShizhiApi } from '../services/api'
 
-const STORAGE_KEY = 'shizhi.journal-templates.v1'
+const LEGACY_STORAGE_KEY = 'shizhi.journal-templates.v1'
 
 interface StoredTemplate {
   id: string
@@ -12,14 +13,17 @@ interface StoredTemplate {
 }
 
 /**
- * User-defined journal templates, stored in the renderer only.
+ * User-defined journal templates.
  *
- * They are a personal shortcut rather than shared content, so they live in
- * localStorage next to the other UI preferences rather than in the document
- * database (which the main process validates field by field).
+ * Stored in the data folder next to the library: a template is user content,
+ * so clearing the browser profile must not lose it. `load()` migrates the
+ * localStorage copy from older builds; the upload happens only when the file
+ * has nothing yet.
  */
 export const useJournalTemplateStore = defineStore('journalTemplates', () => {
-  const userTemplates = ref<StoredTemplate[]>(readTemplates())
+  const api = getShizhiApi()
+  const userTemplates = ref<StoredTemplate[]>(readLocalTemplates())
+  const loaded = ref(false)
 
   const all = computed<JournalTemplate[]>(() => [
     ...BUILTIN_JOURNAL_TEMPLATES,
@@ -35,6 +39,20 @@ export const useJournalTemplateStore = defineStore('journalTemplates', () => {
   ])
 
   const saved = computed<JournalTemplate[]>(() => all.value.slice(BUILTIN_JOURNAL_TEMPLATES.length))
+
+  /** Reads the stored templates; safe to call more than once. */
+  async function load(): Promise<void> {
+    if (loaded.value) return
+    try {
+      const stored = parseTemplates(await api.ai.loadTemplates())
+      if (stored.length) userTemplates.value = stored
+      else if (userTemplates.value.length) persist()
+      loaded.value = true
+    } catch {
+      // A failed read keeps whatever the legacy copy held.
+      loaded.value = true
+    }
+  }
 
   /** Stores a copy of the current entry as a reusable template. */
   function saveTemplate(title: string, content: TiptapDocument): StoredTemplate | null {
@@ -56,25 +74,28 @@ export const useJournalTemplateStore = defineStore('journalTemplates', () => {
   }
 
   function persist(): void {
-    if (typeof localStorage === 'undefined') return
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(userTemplates.value))
+    if (!loaded.value) return
+    void api.ai.saveTemplates(userTemplates.value).catch(() => undefined)
   }
 
-  return { userTemplates, all, saved, saveTemplate, removeTemplate }
+  return { userTemplates, all, saved, loaded, load, saveTemplate, removeTemplate }
 })
 
-function readTemplates(): StoredTemplate[] {
+function readLocalTemplates(): StoredTemplate[] {
   if (typeof localStorage === 'undefined') return []
-  const raw = localStorage.getItem(STORAGE_KEY)
+  const raw = localStorage.getItem(LEGACY_STORAGE_KEY)
   if (!raw) return []
-  let parsed: unknown
   try {
-    parsed = JSON.parse(raw)
+    return parseTemplates(JSON.parse(raw))
   } catch {
     return []
   }
-  if (!Array.isArray(parsed)) return []
-  return parsed.flatMap((value) => {
+}
+
+/** Validates a stored template list, from either storage location. */
+function parseTemplates(raw: unknown): StoredTemplate[] {
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((value) => {
     if (typeof value !== 'object' || value === null) return []
     const candidate = value as Record<string, unknown>
     if (typeof candidate.id !== 'string' || typeof candidate.title !== 'string') return []

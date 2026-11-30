@@ -27,6 +27,7 @@ import { MarkdownShortcuts } from '../extensions/markdownShortcuts'
 import { BlockFormat } from '../extensions/blockFormat'
 import { CalloutBlock, Column, ColumnsBlock, DiagramBlock, MathBlock, ToggleBlock } from '../extensions/richBlocks'
 import { TableKeyboard } from '../extensions/tableKeyboard'
+import { CodeHighlight } from '../extensions/codeBlock'
 import { translate } from '../../i18n'
 
 export interface EditorFeatureOptions {
@@ -93,6 +94,7 @@ export function createEditorExtensions(options: EditorFeatureOptions = {}) {
     MarkdownShortcuts,
     Attachment,
     CharacterCount,
+    CodeHighlight,
     FoldHeadings.configure({
       levels: foldHeadings ? [1, 2, 3, 4, 5, 6] : [],
       initialFolds: options.initialFolds ?? [],

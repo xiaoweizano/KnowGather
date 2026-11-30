@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { getShizhiApi } from '../services/api'
-import { DEFAULT_APP_SETTINGS, type AppInfo, type AppSettings, type AppSettingsPatch } from '../../../shared/settings'
+import { DEFAULT_APP_SETTINGS, type AppInfo, type AppSettings, type AppSettingsPatch, type BackupInfo, type BackupResult } from '../../../shared/settings'
 import { locale, setLocale, type Locale } from '../i18n'
 
 /**
@@ -91,6 +91,28 @@ export const useSettingsStore = defineStore('settings', () => {
     return api.app.exportAll()
   }
 
+  /** Full archive including attachments; the data page's primary backup action. */
+  async function exportBackup(): Promise<BackupResult> {
+    return api.backup.export()
+  }
+
+  /** Merges a backup file back in. */
+  async function importBackup(): Promise<BackupResult> {
+    return api.backup.import()
+  }
+
+  async function createSnapshot(): Promise<BackupInfo | null> {
+    return api.backup.create()
+  }
+
+  async function listSnapshots(): Promise<BackupInfo[]> {
+    return api.backup.list().catch(() => [])
+  }
+
+  async function openBackupFolder(): Promise<void> {
+    await api.backup.openFolder()
+  }
+
   async function openDataFolder(): Promise<void> {
     await api.app.openDataFolder()
   }
@@ -109,6 +131,11 @@ export const useSettingsStore = defineStore('settings', () => {
     setTaskbarVisible,
     setLocalePreference,
     exportAll,
+    exportBackup,
+    importBackup,
+    createSnapshot,
+    listSnapshots,
+    openBackupFolder,
     openDataFolder,
   }
 })

@@ -7,6 +7,8 @@ import AppIcon from './AppIcon.vue'
 import DocumentHeader from './DocumentHeader.vue'
 import EditorPane from './EditorPane.vue'
 import ShortcutsHelp from './ShortcutsHelp.vue'
+import HistoryDialog from './HistoryDialog.vue'
+import ConfirmDialog from './ConfirmDialog.vue'
 import { useDocumentStore } from '../stores/document'
 import { useUiStore } from '../stores/ui'
 import { getShizhiApi } from '../services/api'
@@ -23,6 +25,10 @@ const editor = shallowRef<Editor | null>(null)
 const selectionActive = ref(false)
 const toast = ref('')
 const shortcutsOpen = ref(false)
+const pane = ref<{ getEditor: () => Editor | null } | null>(null)
+const historyOpen = ref(false)
+const deleteOpen = ref(false)
+const exporting = ref(false)
 let toastTimer: ReturnType<typeof setTimeout> | null = null
 
 const isError = computed(() => documentStore.saveState.phase === 'error')
@@ -40,6 +46,12 @@ function handleEditorReady(instance: Editor | null): void {
   editor.value = instance
   if (instance) documentStore.registerEditor(instance.instanceId)
 }
+
+// Exposed for the page-level shortcuts: folding acts on the whole document, so
+// the handler needs the live editor rather than a DOM lookup.
+defineExpose({
+  getEditor: () => pane.value?.getEditor() ?? editor.value,
+})
 
 function handleChange(content: TiptapDocument): void {
   documentStore.updateContent(content)
@@ -68,9 +80,56 @@ async function handleCreateDocument(): Promise<void> {
   showToast(created ? t('document.toast.created') : (documentStore.error ?? t('common.loading')))
 }
 
-async function handleDeleteDocument(): Promise<void> {
+/** The document menu deletes straight away; ask first, then hand it to the store. */
+function handleDeleteDocument(): void {
+  deleteOpen.value = true
+}
+
+async function confirmDeleteDocument(): Promise<void> {
+  deleteOpen.value = false
   const ok = await documentStore.deleteDocument(props.document.id)
   showToast(ok ? t('document.toast.deleted') : (documentStore.error ?? t('common.saveFailed')))
+}
+
+/** Saves the body as Markdown via the main process (or a download in browser mode). */
+async function exportMarkdown(): Promise<void> {
+  if (exporting.value) return
+  exporting.value = true
+  try {
+    await documentStore.saveNow()
+    const result = await api.export.documentMarkdown(props.document.id, props.document.title)
+    if (result.saved) showToast(t('export.done', { path: result.path ?? '' }))
+    else showToast(t('export.canceled'))
+  } catch (cause) {
+    showToast(t('export.failed', { message: cause instanceof Error ? cause.message : String(cause) }))
+  } finally {
+    exporting.value = false
+  }
+}
+
+/**
+ * Prints the live editor HTML to a PDF.
+ *
+ * The editor's own DOM is used rather than the stored JSON: what the user sees
+ * (node views, resized images) is what should appear in the file.
+ */
+async function exportPdf(): Promise<void> {
+  const instance = pane.value?.getEditor() ?? editor.value
+  if (!instance || exporting.value) return
+  exporting.value = true
+  try {
+    const result = await api.export.pdf({
+      title: props.document.title,
+      suggestedName: props.document.title,
+      html: instance.getHTML(),
+    })
+    if (result.saved) showToast(t('export.done', { path: result.path ?? '' }))
+    else showToast(t('export.canceled'))
+  } catch (cause) {
+    showToast(t('export.failed', { message: cause instanceof Error ? cause.message : String(cause) }))
+  } finally {
+    exporting.value = false
+  }
 }
 
 async function shareDocument(): Promise<void> {
@@ -206,6 +265,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', handleWorkspaceSho
       @remove-tag="handleRemoveTag"
       @create-document="handleCreateDocument"
       @delete-document="handleDeleteDocument"
+      @export-markdown="exportMarkdown"
+      @export-pdf="exportPdf"
+      @open-history="historyOpen = true"
     />
 
     <div v-if="isError" class="save-error-banner" role="alert">
@@ -215,6 +277,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', handleWorkspaceSho
     </div>
 
     <EditorPane
+      ref="pane"
       :content="props.document.content"
       :document-id="props.document.id"
       @ready="handleEditorReady"
@@ -235,6 +298,25 @@ onBeforeUnmount(() => document.removeEventListener('keydown', handleWorkspaceSho
         <AppIcon name="keyboard" :size="16" />
       </button>
     </div>
+
+    <HistoryDialog
+      :open="historyOpen"
+      kind="document"
+      :id="props.document.id"
+      :title="props.document.title"
+      @close="historyOpen = false"
+      @notify="showToast"
+    />
+
+    <ConfirmDialog
+      :open="deleteOpen"
+      :title="t('library.context.delete')"
+      :description="t('library.confirmDeleteDocument', { name: props.document.title })"
+      :confirm-label="t('common.delete')"
+      danger
+      @close="deleteOpen = false"
+      @confirm="confirmDeleteDocument"
+    />
 
     <ShortcutsHelp :open="shortcutsOpen" @close="shortcutsOpen = false" />
   </section>

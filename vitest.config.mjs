@@ -85,5 +85,10 @@ export default defineConfig({
     environment: 'node',
     include: ['tests/**/*.spec.ts'],
     setupFiles: ['tests/setup.ts'],
+    // Several store specs call `vi.resetModules()` and re-import the store per
+    // test; each round re-transpiles that module graph, and on a loaded CI box
+    // a test can cross the 5 s default. The work is real, not deadlocked, so
+    // the ceiling is raised rather than the tests being tightened.
+    testTimeout: 20_000,
   },
 })

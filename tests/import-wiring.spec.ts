@@ -59,7 +59,8 @@ describe('import wiring', () => {
     // Imports are journal history: each file is persisted individually as a
     // journal entry so one failure does not discard the rest of the batch.
     expect(store).toContain('const receipt = await api.journals.save({')
-    expect(store).toContain('journals.value = sortByUpdatedAt([...journals.value, ...created])')
+    // Lists hold summaries now; each created entry is folded in as one.
+    expect(store).toContain('mergeSummary(list, summaryOfJournal(entry))')
   })
 
   it('honours the injected test path hook only when explicitly configured', () => {

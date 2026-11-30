@@ -41,6 +41,7 @@ const navigation: Array<{ id: NavigationKey; labelKey: string; icon: string }> =
   { id: 'journal', labelKey: 'nav.journal', icon: 'journal' },
   { id: 'library', labelKey: 'nav.library', icon: 'library' },
   { id: 'assistant', labelKey: 'nav.assistant', icon: 'sparkles' },
+  { id: 'trash', labelKey: 'nav.trash', icon: 'trash' },
   { id: 'settings', labelKey: 'nav.settings', icon: 'settings' },
 ]
 

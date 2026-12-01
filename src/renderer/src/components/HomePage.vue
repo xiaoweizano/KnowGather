@@ -3,11 +3,12 @@ import { computed, onMounted, ref } from 'vue'
 import AppIcon from './AppIcon.vue'
 import ShizhiMascot from './ShizhiMascot.vue'
 import ActivityHeatmap from './ActivityHeatmap.vue'
-import { useDocumentStore } from '../stores/document'
+import { useDocumentStore, countDocumentCharacters } from '../stores/document'
+import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
 import { useI18n } from '../i18n/useI18n'
 import { formatKnowledgeUpdatedAt } from '../app/knowledgeView'
-import { countJournalsForLocalDate, journalDaysSet, todayDayKey } from '../app/knowledgeNavigation'
+import { countJournalsForLocalDate, journalDaysSet, journalStreak, journalsForLocalDate, todayDayKey } from '../app/knowledgeNavigation'
 import { formatJournalDay } from '../app/journalView'
 
 const emit = defineEmits<{
@@ -20,6 +21,7 @@ const emit = defineEmits<{
 }>()
 
 const documentStore = useDocumentStore()
+const settingsStore = useSettingsStore()
 const ui = useUiStore()
 const { t, locale } = useI18n()
 
@@ -32,6 +34,22 @@ const recentDocuments = computed(() => [...documentStore.documents]
   .slice(0, 5))
 const recentJournals = computed(() => documentStore.journals.slice(0, 3))
 const todayCount = computed(() => countJournalsForLocalDate(documentStore.journals))
+const goalRows = computed(() => {
+  const settings = settingsStore.settings
+  const todayJournals = journalsForLocalDate(documentStore.journals)
+  const todayChars = todayJournals.reduce((total, journal) => total + countDocumentCharacters(journal.content), 0)
+  const rows: Array<{ label: string; done: number; goal: number }> = []
+  if (settings.goalDailyChars > 0) {
+    rows.push({ label: t('home.goal.chars'), done: todayChars, goal: settings.goalDailyChars })
+  }
+  if (settings.goalDailyEntries > 0) {
+    rows.push({ label: t('home.goal.entries'), done: todayJournals.length, goal: settings.goalDailyEntries })
+  }
+  if (settings.goalStreak > 0) {
+    rows.push({ label: t('home.goal.streak'), done: journalStreak(documentStore.journals), goal: settings.goalStreak })
+  }
+  return rows
+})
 const favoriteDocuments = computed(() => documentStore.documents.filter((document) => document.favorite))
 const isEmpty = computed(() =>
   documentStore.documents.length === 0 && documentStore.journals.length === 0 && documentStore.categories.length === 0)
@@ -118,6 +136,16 @@ function journalDate(value: string): string {
         <strong>{{ documentStore.categories.length }}</strong>
         <small>{{ t('home.stats.categoriesHint') }}</small>
       </article>
+    </div>
+
+    <div v-if="goalRows.length" class="home-goals">
+      <div v-for="row in goalRows" :key="row.label" class="home-goal">
+        <span>{{ row.label }}</span>
+        <div class="home-goal-track">
+          <div class="home-goal-fill" :style="{ width: `${Math.min(100, Math.round((row.done / row.goal) * 100))}%` }" />
+        </div>
+        <small>{{ row.done }} / {{ row.goal }}</small>
+      </div>
     </div>
 
     <div v-if="isEmpty" class="home-empty">
@@ -496,5 +524,46 @@ function journalDate(value: string): string {
     flex-direction: column;
     align-items: flex-start;
   }
+}
+
+.home-goals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--panel-muted);
+}
+
+.home-goal {
+  display: flex;
+  min-width: 180px;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 10.5px;
+}
+
+.home-goal-track {
+  flex: 1;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--border-soft);
+}
+
+.home-goal-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.home-goal small {
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 </style>

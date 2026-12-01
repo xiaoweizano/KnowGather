@@ -11,6 +11,7 @@ import SettingsPage from '../components/SettingsPage.vue'
 import TrashPage from '../components/TrashPage.vue'
 import ColumnResizer from '../components/ColumnResizer.vue'
 import ImportDialog from '../components/ImportDialog.vue'
+import QuickCaptureDialog from '../components/QuickCaptureDialog.vue'
 import AppIcon from '../components/AppIcon.vue'
 import { useDocumentStore } from '../stores/document'
 import { useUiStore } from '../stores/ui'
@@ -49,6 +50,10 @@ const importing = ref(false)
 const importDefaultCategory = ref<string | null>(null)
 const importAllowMerge = ref(false)
 const importDialog = ref<{ showResult: (outcome: ImportOutcome) => void } | null>(null)
+const captureOpen = ref(false)
+const captureBusy = ref(false)
+const captureError = ref<string | null>(null)
+let disposeCapture: (() => void) | null = null
 // The open editor instance, exposed by EditorPane. Folding shortcuts and the
 // export/PDF actions both need it.
 const editorPane = ref<{ getEditor: () => Editor | null } | null>(null)
@@ -197,6 +202,66 @@ async function handleOpenDocumentFromJournal(id: string): Promise<void> {
   await documentStore.selectDocument(id)
 }
 
+/** A wiki link or backlink inside a document asks to open another record. */
+async function handleOpenRecord(kind: 'document' | 'journal', id: string): Promise<void> {
+  if (kind === 'document') {
+    await handleHomeOpenDocument(id)
+    return
+  }
+  await documentStore.saveNow()
+  activeNavigation.value = 'journal'
+  await documentStore.selectJournal(id)
+}
+
+async function handleOpenBlock(docId: string, blockId: string): Promise<void> {
+  const isJournal = documentStore.journals.some((journal) => journal.id === docId)
+  if (isJournal) {
+    activeNavigation.value = 'journal'
+    await documentStore.selectJournal(docId)
+  } else {
+    await handleHomeOpenDocument(docId)
+  }
+  // The editor renders after the record resolves; give it a tick, then scroll.
+  window.setTimeout(() => {
+    const selector = `[data-block-id="${CSS.escape(blockId)}"]`
+    document.querySelector(selector)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }, 350)
+}
+
+async function submitCapture(payload: {
+  text: string
+  target: 'today-journal' | 'new-document'
+  title: string
+}): Promise<void> {
+  if (captureBusy.value) return
+  captureBusy.value = true
+  captureError.value = null
+  try {
+    if (payload.target === 'today-journal') {
+      activeNavigation.value = 'journal'
+      const saved = await documentStore.appendToTodayJournal(payload.text)
+      if (!saved) {
+        captureError.value = documentStore.error ?? t('capture.failed')
+        return
+      }
+    } else {
+      const saved = await documentStore.createDocumentWithText(
+        payload.title || payload.text.split('\n')[0]!.slice(0, 40),
+        payload.text,
+      )
+      if (!saved) {
+        captureError.value = documentStore.error ?? t('capture.failed')
+        return
+      }
+      activeNavigation.value = 'library'
+    }
+    captureOpen.value = false
+    showPageToast(t('capture.saved'))
+  } finally {
+    captureBusy.value = false
+  }
+}
+
 /** Opens a record restored from the trash in its usual place. */
 async function handleTrashOpen(kind: 'document' | 'journal', id: string): Promise<void> {
   if (kind === 'document') return handleHomeOpenDocument(id)
@@ -262,8 +327,17 @@ onMounted(async () => {
     void documentStore.saveNow()
     void documentStore.saveJournalNow()
   })
-  disposeNavigate = api.app.onNavigate(() => {
+  disposeNavigate = api.app.onNavigate((target) => {
+    if (target && typeof target === 'object' && target.page === 'journal') {
+      activeNavigation.value = 'journal'
+      void documentStore.openJournalForDay(target.day ?? todayDayKey(), { create: true })
+      return
+    }
     activeNavigation.value = 'settings'
+  })
+  disposeCapture = api.app.onCaptureRequested(() => {
+    captureError.value = null
+    captureOpen.value = true
   })
   // A tool run can write documents in the main process; the lists the sidebar
   // and home page render would otherwise stay stale until a restart.
@@ -288,6 +362,8 @@ onBeforeUnmount(() => {
   disposeCloseRequest = null
   disposeNavigate?.()
   disposeNavigate = null
+  disposeCapture?.()
+  disposeCapture = null
   disposeDocumentsChanged?.()
   disposeDocumentsChanged = null
   void documentStore.saveNow()
@@ -317,6 +393,7 @@ onBeforeUnmount(() => {
       v-if="activePage.page === 'journal'"
       @open-day="handleOpenJournalDay"
       @open-document="handleOpenDocumentFromJournal"
+      @open-block="handleOpenBlock"
       @import-history="openImportDialog(null)"
     />
 
@@ -364,6 +441,8 @@ onBeforeUnmount(() => {
         :key="documentStore.current.id"
         ref="editorPane"
         :document="documentStore.current"
+        @open-record="handleOpenRecord"
+        @open-block="handleOpenBlock"
       />
 
       <div v-else-if="!documentStore.currentJournal && viewState === 'loading'" class="app-loading" aria-live="polite">
@@ -418,6 +497,15 @@ onBeforeUnmount(() => {
       :allow-category="importAllowMerge"
       @close="importOpen = false"
       @submit="runImport"
+    />
+
+    <QuickCaptureDialog
+      :open="captureOpen"
+      :default-target="settingsStore.settings.captureTarget"
+      :busy="captureBusy"
+      :error="captureError"
+      @submit="submitCapture"
+      @close="captureOpen = false; captureError = null"
     />
 
     <Transition name="toast">

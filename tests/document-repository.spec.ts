@@ -39,11 +39,13 @@ describe('AtomicDocumentRepository', () => {
     expect(reloaded?.title).toBe('正文')
     expect(reloaded?.content.content[0]?.content?.[0]?.text).toBe('正文')
 
-    // v3: the index holds metadata and search text; the body is its own file.
+    // v4: metadata, search text, internal-link ids and block ids in the index;
+    // the body is its own file.
     const index = JSON.parse(await readFile(path.join(directory, 'shizhi-documents.json'), 'utf8'))
-    expect(index.schemaVersion).toBe(3)
+    expect(index.schemaVersion).toBe(4)
     expect(index.documents['doc-atomic'].content).toBeUndefined()
     expect(index.documents['doc-atomic'].searchText).toContain('正文')
+    expect(Array.isArray(index.documents['doc-atomic'].links)).toBe(true)
     const body = JSON.parse(await readFile(
       path.join(directory, 'shizhi-records', 'documents', 'doc-atomic.json'),
       'utf8',

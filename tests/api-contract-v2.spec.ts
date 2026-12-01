@@ -13,4 +13,13 @@ describe("Shizhi API v2 IPC channels", () => {
       journalsRemove: "shizhi:journals:remove",
     })
   })
+
+  it("exposes backlink and saved-search channels", () => {
+    expect(IPC_CHANNELS).toMatchObject({
+      knowledgeBacklinks: "shizhi:knowledge:backlinks",
+      searchViewsList: "shizhi:search:views-list",
+      searchViewsSave: "shizhi:search:views-save",
+      searchViewsRemove: "shizhi:search:views-remove",
+    })
+  })
 })

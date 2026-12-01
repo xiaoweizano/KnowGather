@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import AppIcon from './AppIcon.vue'
 import { useUiStore } from '../stores/ui'
+import { useSettingsStore } from '../stores/settings'
 import { countDocumentCharacters, useDocumentStore } from '../stores/document'
 import { getShizhiApi } from '../services/api'
 import { showTrafficLights } from '../../../shared/platform'
@@ -13,6 +14,7 @@ const emit = defineEmits<{ navigate: [key: NavigationKey]; openToday: [] }>()
 
 const ui = useUiStore()
 const documentStore = useDocumentStore()
+const settingsStore = useSettingsStore()
 const { t } = useI18n()
 const platform = getShizhiApi().platform
 
@@ -21,6 +23,20 @@ const todayEntryCount = computed(() => todayJournals.value.length)
 const todayCharacterCount = computed(() =>
   todayJournals.value.reduce((total, journal) => total + countDocumentCharacters(journal.content), 0))
 const streak = computed(() => journalStreak(documentStore.journals))
+const goalText = computed(() => {
+  const settings = settingsStore.settings
+  const parts: string[] = []
+  if (settings.goalDailyChars > 0) {
+    parts.push(t('nav.goalChars', { done: todayCharacterCount.value, goal: settings.goalDailyChars }))
+  }
+  if (settings.goalDailyEntries > 0) {
+    parts.push(t('nav.goalEntries', { done: todayEntryCount.value, goal: settings.goalDailyEntries }))
+  }
+  if (settings.goalStreak > 0) {
+    parts.push(t('nav.goalStreak', { done: streak.value, goal: settings.goalStreak }))
+  }
+  return parts.join(' · ')
+})
 // `time.monthDay` is date-only; it stays correct across midnight only once
 // something else re-renders, which is the same trade-off the old card made.
 const todayLabel = computed(() => {
@@ -104,6 +120,7 @@ const COLLAPSED_RAIL_WIDTH = 70
         <AppIcon name="flame" :size="12" /> {{ t('nav.todayStreak', { count: streak }) }}
       </span>
       <span v-else class="today-streak muted">{{ t('nav.todayNoStreak') }}</span>
+      <span v-if="goalText" class="today-goal">{{ goalText }}</span>
       <button type="button" class="today-open" @click="emit('openToday')">{{ t('nav.todayOpen') }}</button>
     </section>
 
@@ -333,6 +350,12 @@ const COLLAPSED_RAIL_WIDTH = 70
 .today-streak.muted {
   color: var(--text-tertiary);
   font-weight: 400;
+}
+
+.today-goal {
+  color: var(--text-tertiary);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
 }
 
 .today-open {

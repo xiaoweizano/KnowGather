@@ -9,12 +9,34 @@ import type { TiptapDocument, TiptapMark, TiptapNode } from './document.js'
  * labels — the model reads English placeholders fine, and the output is also
  * what gets written to files when the assistant exports something.
  */
+type FootnoteContext = ReadonlyMap<string, { number: number; text: string }>
+
 export function documentToPlainMarkdown(document: TiptapDocument): string {
-  return document.content
-    .map((node) => renderBlock(node))
+  const footnotes = new Map<string, { number: number; text: string }>()
+  const collect = (node: TiptapNode): void => {
+    if (node.type === 'footnote') {
+      const id = typeof node.attrs?.id === 'string' ? node.attrs.id : ''
+      if (id && !footnotes.has(id)) {
+        footnotes.set(id, {
+          number: footnotes.size + 1,
+          text: typeof node.attrs?.text === 'string' ? node.attrs.text : '',
+        })
+      }
+    }
+    node.content?.forEach(collect)
+  }
+  document.content.forEach(collect)
+
+  const body = document.content
+    .map((node) => renderBlock(node, 0, footnotes))
     .join('')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
+  if (!footnotes.size) return body
+  const definitions = [...footnotes.values()]
+    .map((footnote) => `[^${footnote.number}]: ${footnote.text}`)
+    .join('\n')
+  return `${body}\n\n${definitions}`.trim()
 }
 
 /** First `limit` characters of readable text, for list previews. */
@@ -93,26 +115,26 @@ export function searchSnippet(text: string, query: string, radius = 60): string 
   return `${start > 0 ? '…' : ''}${text.slice(start, end)}${end < text.length ? '…' : ''}`
 }
 
-function renderBlock(node: TiptapNode, depth = 0): string {
+function renderBlock(node: TiptapNode, depth = 0, footnotes?: FootnoteContext): string {
   switch (node.type) {
     case 'paragraph':
-      return `${renderInline(node.content ?? [])}\n\n`
+      return `${renderInline(node.content ?? [], footnotes)}\n\n`
     case 'heading': {
       const level = Math.min(6, Math.max(1, Number(node.attrs?.level ?? 1)))
-      return `${'#'.repeat(level)} ${renderInline(node.content ?? [])}\n\n`
+      return `${'#'.repeat(level)} ${renderInline(node.content ?? [], footnotes)}\n\n`
     }
     case 'blockquote':
-      return `${renderChildren(node.content ?? [], depth)
+      return `${renderChildren(node.content ?? [], depth, footnotes)
         .trim()
         .split('\n')
         .map((line) => `> ${line}`)
         .join('\n')}\n\n`
     case 'bulletList':
-      return `${renderList(node, depth, false)}\n`
+      return `${renderList(node, depth, false, footnotes)}\n`
     case 'orderedList':
-      return `${renderList(node, depth, true)}\n`
+      return `${renderList(node, depth, true, footnotes)}\n`
     case 'taskList':
-      return `${renderTaskList(node, depth)}\n`
+      return `${renderTaskList(node, depth, footnotes)}\n`
     case 'codeBlock': {
       const language = typeof node.attrs?.language === 'string' ? node.attrs.language : ''
       return `\`\`\`${language}\n${node.content?.map((child) => child.text ?? '').join('') ?? ''}\n\`\`\`\n\n`
@@ -129,8 +151,12 @@ function renderBlock(node: TiptapNode, depth = 0): string {
       const url = String(node.attrs?.url ?? '')
       return url ? `[attachment: ${name}](${url})\n\n` : `${name}\n\n`
     }
+    case 'blockEmbed': {
+      const snapshot = typeof node.attrs?.snapshot === 'string' ? node.attrs.snapshot : ''
+      return snapshot ? `> ${snapshot}\n\n` : ''
+    }
     case 'table':
-      return `${renderTable(node)}\n\n`
+      return `${renderTable(node, footnotes)}\n\n`
     case 'hardBreak':
       return '  \n'
     case 'text':
@@ -138,16 +164,31 @@ function renderBlock(node: TiptapNode, depth = 0): string {
     default:
       // Rich blocks (callouts, toggles, columns) have no Markdown spelling of
       // their own; their contents are what matters to the model.
-      return node.content ? renderChildren(node.content, depth) : ''
+      return node.content ? renderChildren(node.content, depth, footnotes) : ''
   }
 }
 
-function renderChildren(nodes: readonly TiptapNode[], depth: number): string {
-  return nodes.map((node) => renderBlock(node, depth)).join('')
+function renderChildren(nodes: readonly TiptapNode[], depth: number, footnotes?: FootnoteContext): string {
+  return nodes.map((node) => renderBlock(node, depth, footnotes)).join('')
 }
 
-function renderInline(nodes: readonly TiptapNode[]): string {
-  return nodes.map((node) => applyMarks(node.text ?? '', node.marks ?? [])).join('')
+function renderInline(nodes: readonly TiptapNode[], footnotes?: FootnoteContext): string {
+  return nodes.map((node) => {
+    // Internal links have no standard Markdown spelling; `[[label]]` is the
+    // convention every Markdown producer and reader in this space understands.
+    if (node.type === 'wikiLink' || node.type === 'blockReference') {
+      const label = typeof node.attrs?.label === 'string' && node.attrs.label
+        ? node.attrs.label
+        : 'link'
+      return `[[${label}]]`
+    }
+    if (node.type === 'footnote') {
+      const id = typeof node.attrs?.id === 'string' ? node.attrs.id : ''
+      const number = footnotes?.get(id)?.number
+      return number ? `[^${number}]` : ''
+    }
+    return applyMarks(node.text ?? '', node.marks ?? [])
+  }).join('')
 }
 
 function applyMarks(text: string, marks: readonly TiptapMark[]): string {
@@ -164,27 +205,27 @@ function applyMarks(text: string, marks: readonly TiptapMark[]): string {
   return result
 }
 
-function renderList(node: TiptapNode, depth: number, ordered: boolean): string {
+function renderList(node: TiptapNode, depth: number, ordered: boolean, footnotes?: FootnoteContext): string {
   const indent = '  '.repeat(depth)
   return (node.content ?? []).map((item, index) => {
     const marker = ordered ? `${index + 1}.` : '-'
-    const body = renderChildren(item.content ?? [], depth + 1).trim()
+    const body = renderChildren(item.content ?? [], depth + 1, footnotes).trim()
     return `${indent}${marker} ${body.replace(/\n/g, `\n${indent}  `)}`
   }).join('\n')
 }
 
-function renderTaskList(node: TiptapNode, depth: number): string {
+function renderTaskList(node: TiptapNode, depth: number, footnotes?: FootnoteContext): string {
   const indent = '  '.repeat(depth)
   return (node.content ?? []).map((item) => {
     const checked = item.attrs?.checked === true ? 'x' : ' '
-    const body = renderChildren(item.content ?? [], depth + 1).trim()
+    const body = renderChildren(item.content ?? [], depth + 1, footnotes).trim()
     return `${indent}- [${checked}] ${body.replace(/\n/g, `\n${indent}  `)}`
   }).join('\n')
 }
 
-function renderTable(node: TiptapNode): string {
+function renderTable(node: TiptapNode, footnotes?: FootnoteContext): string {
   const rows = (node.content ?? []).map((row) =>
-    (row.content ?? []).map((cell) => renderChildren(cell.content ?? [], 0).trim().replace(/\n+/g, '<br>').replace(/\|/g, '\\|')),
+    (row.content ?? []).map((cell) => renderChildren(cell.content ?? [], 0, footnotes).trim().replace(/\n+/g, '<br>').replace(/\|/g, '\\|')),
   )
   if (rows.length === 0) return ''
   const columnCount = Math.max(...rows.map((row) => row.length), 3)

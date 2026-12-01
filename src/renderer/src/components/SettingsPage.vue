@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import ShizhiMascot from './ShizhiMascot.vue'
 import { useUiStore, ACCENT_OPTIONS, CODE_FONT_OPTIONS, COMPANION_STYLES, FONT_OPTIONS, MOTION_OPTIONS, type AccentColor, type CompanionStyle, type MotionPreference, type ThemePreference } from '../stores/ui'
@@ -8,7 +8,10 @@ import { useSettingsStore } from '../stores/settings'
 import { useAiStore } from '../stores/ai'
 import { useI18n } from '../i18n/useI18n'
 import { SUPPORTED_LOCALES } from '../i18n'
-import { AI_PROTOCOLS, type AiProtocol, type AiTestFailureCode } from '../../../shared/ai'
+import { AI_PROTOCOLS, type AiProtocol, type AiTestFailureCode, type EmbeddingStatus } from '../../../shared/ai'
+import JournalSettingsPanel from './JournalSettingsPanel.vue'
+import VaultPanel from './VaultPanel.vue'
+import SyncPanel from './SyncPanel.vue'
 import {
   AI_PERMISSION_MODES,
   DANGEROUS_COMMAND_PATTERNS,
@@ -46,13 +49,14 @@ const { t, locale } = useI18n()
 const api = getShizhiApi()
 const ai = useAiStore()
 
-type Section = 'general' | 'editor' | 'appearance' | 'assistant' | 'shortcuts' | 'data' | 'about'
+type Section = 'general' | 'editor' | 'appearance' | 'assistant' | 'journal' | 'shortcuts' | 'data' | 'about'
 const section = ref<Section>('general')
 const sections: ReadonlyArray<{ id: Section; labelKey: string; hintKey: string; icon: string }> = [
   { id: 'general', labelKey: 'settings.nav.general', hintKey: 'settings.navHint.general', icon: 'settings' },
   { id: 'editor', labelKey: 'settings.nav.editor', hintKey: 'settings.navHint.editor', icon: 'edit' },
   { id: 'appearance', labelKey: 'settings.nav.appearance', hintKey: 'settings.navHint.appearance', icon: 'palette' },
   { id: 'assistant', labelKey: 'settings.nav.assistant', hintKey: 'settings.navHint.assistant', icon: 'sparkles' },
+  { id: 'journal', labelKey: 'settings.nav.journal', hintKey: 'settings.navHint.journal', icon: 'journal' },
   { id: 'shortcuts', labelKey: 'settings.nav.shortcuts', hintKey: 'settings.navHint.shortcuts', icon: 'keyboard' },
   { id: 'data', labelKey: 'settings.nav.data', hintKey: 'settings.navHint.data', icon: 'library' },
   { id: 'about', labelKey: 'settings.nav.about', hintKey: 'settings.navHint.about', icon: 'info' },
@@ -66,6 +70,10 @@ const shortcutError = ref<string | null>(null)
 const shortcutQuery = ref('')
 const updateBusy = ref(false)
 const updateResult = ref<UpdateCheckResult | null>(null)
+const updateDownloading = ref(false)
+const updateProgress = ref<{ received: number; total: number | null } | null>(null)
+const updateDownloadedPath = ref<string | null>(null)
+let disposeUpdateProgress: (() => void) | null = null
 const feedDraft = ref('')
 const companionBusy = ref(false)
 const companionError = ref<string | null>(null)
@@ -100,6 +108,19 @@ onMounted(async () => {
   feedDraft.value = settings.value.updateFeedUrl
   await ai.loadConfig()
   syncAiDraft()
+  void refreshEmbeddingStatus()
+  disposeUpdateProgress = api.update.onProgress((progress) => {
+    updateProgress.value = progress
+  })
+})
+
+onBeforeUnmount(() => {
+  disposeUpdateProgress?.()
+  disposeUpdateProgress = null
+})
+
+watch(section, (value) => {
+  if (value === 'assistant') void refreshEmbeddingStatus()
 })
 
 // A conversation may have saved the config from the assistant page while this
@@ -149,8 +170,35 @@ async function checkUpdates(): Promise<void> {
 
 async function openDownload(): Promise<void> {
   const url = updateResult.value?.url
-  if (!url) return
-  await api.app.openExternal(url)
+  if (!url || updateDownloading.value) return
+  updateDownloading.value = true
+  updateProgress.value = null
+  updateDownloadedPath.value = null
+  actionMessage.value = null
+  try {
+    const result = await api.update.download(url)
+    if (result.saved && result.path) {
+      updateDownloadedPath.value = result.path
+      actionMessage.value = t('update.downloaded')
+    } else {
+      actionMessage.value = result.message ?? t('update.downloadFailed')
+    }
+  } catch (cause) {
+    actionMessage.value = cause instanceof Error ? cause.message : t('update.downloadFailed')
+  } finally {
+    updateDownloading.value = false
+    updateProgress.value = null
+  }
+}
+
+async function launchDownloadedUpdate(): Promise<void> {
+  const target = updateDownloadedPath.value
+  if (!target) return
+  try {
+    await api.update.launch(target)
+  } catch (cause) {
+    actionMessage.value = cause instanceof Error ? cause.message : t('update.downloadFailed')
+  }
 }
 
 async function exportAll(): Promise<void> {
@@ -351,6 +399,7 @@ interface AiDraft {
   protocol: AiProtocol
   baseUrl: string
   model: string
+  embeddingModel: string
   temperature: number
   maxTokens: number
   systemPrompt: string
@@ -361,6 +410,7 @@ function aiDraftFromConfig(): AiDraft {
     protocol: ai.config.protocol,
     baseUrl: ai.config.baseUrl,
     model: ai.config.model,
+    embeddingModel: ai.config.embeddingModel,
     temperature: ai.config.temperature,
     maxTokens: ai.config.maxTokens,
     systemPrompt: ai.config.systemPrompt,
@@ -389,6 +439,7 @@ const aiDirty = computed(() =>
   || aiDraft.value.protocol !== originalAiDraft.value.protocol
   || aiDraft.value.baseUrl !== originalAiDraft.value.baseUrl
   || aiDraft.value.model !== originalAiDraft.value.model
+  || aiDraft.value.embeddingModel !== originalAiDraft.value.embeddingModel
   || aiDraft.value.temperature !== originalAiDraft.value.temperature
   || aiDraft.value.maxTokens !== originalAiDraft.value.maxTokens
   || aiDraft.value.systemPrompt !== originalAiDraft.value.systemPrompt)
@@ -401,18 +452,54 @@ async function saveAi(): Promise<void> {
     protocol: aiDraft.value.protocol,
     baseUrl: aiDraft.value.baseUrl.trim(),
     model: aiDraft.value.model.trim(),
+    embeddingModel: aiDraft.value.embeddingModel.trim(),
     temperature: aiDraft.value.temperature,
     maxTokens: aiDraft.value.maxTokens,
     systemPrompt: aiDraft.value.systemPrompt,
     ...(aiKeyDraft.value ? { apiKey: aiKeyDraft.value } : {}),
   })
   if (ok) {
-    originalAiDraft.value = { ...aiDraft.value, baseUrl: aiDraft.value.baseUrl.trim(), model: aiDraft.value.model.trim() }
+    originalAiDraft.value = {
+      ...aiDraft.value,
+      baseUrl: aiDraft.value.baseUrl.trim(),
+      model: aiDraft.value.model.trim(),
+      embeddingModel: aiDraft.value.embeddingModel.trim(),
+    }
     aiKeyDraft.value = ''
     aiSavedAt.value = new Date().toLocaleTimeString()
     actionMessage.value = t('settings.aiSaved')
+    void refreshEmbeddingStatus()
   }
   aiBusy.value = false
+}
+
+/* ------------------------------------------------------- semantic index */
+
+const embeddingStatus = ref<EmbeddingStatus | null>(null)
+const embeddingBusy = ref(false)
+const embeddingError = ref<string | null>(null)
+
+async function refreshEmbeddingStatus(): Promise<void> {
+  try {
+    embeddingStatus.value = await api.embeddings.status()
+    embeddingError.value = null
+  } catch (cause) {
+    embeddingError.value = cause instanceof Error ? cause.message : String(cause)
+  }
+}
+
+async function rebuildEmbeddings(): Promise<void> {
+  if (embeddingBusy.value) return
+  embeddingBusy.value = true
+  embeddingError.value = null
+  try {
+    await api.embeddings.rebuild()
+    await refreshEmbeddingStatus()
+  } catch (cause) {
+    embeddingError.value = cause instanceof Error ? cause.message : String(cause)
+  } finally {
+    embeddingBusy.value = false
+  }
 }
 
 /** Tool-permission settings live in `AppSettings`, not the AI config. */
@@ -640,7 +727,24 @@ function testFailureText(result: { message?: string; code?: AiTestFailureCode })
                   <template v-else-if="updateResult.status === 'up-to-date'">{{ t('update.upToDate', { version: updateResult.latestVersion ?? updateResult.currentVersion }) }}</template>
                   <template v-else-if="updateResult.status === 'available'">
                     {{ t('update.available', { version: updateResult.latestVersion ?? '' }) }}
-                    <button v-if="updateResult.url" type="button" class="settings-link" @click="openDownload">{{ t('update.download') }}</button>
+                    <button
+                      v-if="updateResult.url"
+                      type="button"
+                      class="settings-link"
+                      :disabled="updateDownloading"
+                      @click="openDownload"
+                    >{{ updateDownloading ? t('update.downloading') : t('update.download') }}</button>
+                    <template v-if="updateProgress">
+                      · {{ updateProgress.total
+                        ? `${Math.round(updateProgress.received / updateProgress.total * 100)}%`
+                        : t('update.received', { mb: (updateProgress.received / 1024 / 1024).toFixed(1) }) }}
+                    </template>
+                    <button
+                      v-if="updateDownloadedPath"
+                      type="button"
+                      class="settings-link"
+                      @click="launchDownloadedUpdate"
+                    >{{ t('update.runInstaller') }}</button>
                   </template>
                   <template v-else>{{ t('update.error', { message: updateResult.message ?? '' }) }}</template>
                 </p>
@@ -971,6 +1075,21 @@ function testFailureText(result: { message?: string; code?: AiTestFailureCode })
                   :placeholder="aiDraft.protocol === 'anthropic' ? 'claude-opus-5' : 'gpt-4.1'"
                 />
               </div>
+
+              <div class="settings-row stacked">
+                <div class="settings-copy">
+                  <strong>{{ t('settings.aiEmbeddingModel') }}</strong>
+                  <small>{{ t('settings.aiEmbeddingModelHint') }}</small>
+                </div>
+                <input
+                  v-model="aiDraft.embeddingModel"
+                  class="settings-input"
+                  type="text"
+                  spellcheck="false"
+                  :disabled="aiDraft.protocol === 'anthropic'"
+                  placeholder="text-embedding-3-small"
+                />
+              </div>
             </div>
           </div>
 
@@ -1024,6 +1143,29 @@ function testFailureText(result: { message?: string; code?: AiTestFailureCode })
                   rows="3"
                   :placeholder="t('settings.aiSystemPromptPlaceholder')"
                 />
+              </div>
+
+              <div class="settings-row stacked">
+                <div class="settings-copy">
+                  <strong>{{ t('settings.embeddings.title') }}</strong>
+                  <small v-if="embeddingStatus?.enabled">
+                    {{ t('settings.embeddings.progress', { indexed: embeddingStatus.indexed, total: embeddingStatus.total }) }}
+                  </small>
+                  <small v-else>{{ t('settings.embeddings.disabled') }}</small>
+                  <small v-if="embeddingStatus?.lastError" class="settings-note error">{{ embeddingStatus.lastError }}</small>
+                </div>
+                <div class="ai-actions">
+                  <button
+                    type="button"
+                    class="settings-small"
+                    :disabled="embeddingBusy || !embeddingStatus?.enabled"
+                    @click="rebuildEmbeddings"
+                  >{{ embeddingBusy ? t('settings.embeddings.rebuilding') : t('settings.embeddings.rebuild') }}</button>
+                  <button type="button" class="settings-small" :disabled="embeddingBusy" @click="refreshEmbeddingStatus">
+                    {{ t('settings.embeddings.refresh') }}
+                  </button>
+                </div>
+                <p v-if="embeddingError" class="settings-note error">{{ embeddingError }}</p>
               </div>
 
               <div class="settings-row stacked">
@@ -1129,6 +1271,11 @@ function testFailureText(result: { message?: string; code?: AiTestFailureCode })
         </section>
 
         <!-- ---------------------------------------------------------- shortcuts -->
+        <JournalSettingsPanel
+          v-if="section === 'journal'"
+          @notify="actionMessage = $event"
+        />
+
         <section v-if="section === 'shortcuts'" class="settings-panel" :aria-label="t('settings.section.shortcuts')">
           <div class="settings-sect settings-sect--list">
             <div class="sect-rows">
@@ -1172,6 +1319,16 @@ function testFailureText(result: { message?: string; code?: AiTestFailureCode })
 
         <!-- --------------------------------------------------------------- data -->
         <section v-if="section === 'data'" class="settings-panel" :aria-label="t('settings.section.data')">
+
+          <div class="settings-sect">
+            <div class="sect-head"><h2>{{ t('vault.title') }}</h2></div>
+            <VaultPanel />
+          </div>
+
+          <div class="settings-sect">
+            <div class="sect-head"><h2>{{ t('sync.title') }}</h2></div>
+            <SyncPanel />
+          </div>
 
           <div class="settings-sect settings-sect--list">
             <div class="sect-rows">

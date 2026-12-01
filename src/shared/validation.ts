@@ -9,6 +9,8 @@ import {
 export function validateDocumentSavePayload(value: unknown): DocumentSavePayload {
   const candidate = expectRecord(value, 'document payload')
   const createdAt = expectOptionalTimestamp(candidate.createdAt, 'createdAt')
+  const sourceUrl = expectOptionalUrl(candidate.sourceUrl, 'sourceUrl')
+  const vaultPath = expectOptionalVaultPath(candidate.vaultPath, 'vaultPath')
   return {
     id: expectNonEmptyString(candidate.id, 'id'),
     title: expectString(candidate.title, 'title'),
@@ -22,6 +24,8 @@ export function validateDocumentSavePayload(value: unknown): DocumentSavePayload
     ...(candidate.sourceJournalId === undefined
       ? {}
       : { sourceJournalId: expectNullableId(candidate.sourceJournalId, 'sourceJournalId') }),
+    ...(sourceUrl === undefined ? {} : { sourceUrl }),
+    ...(vaultPath === undefined ? {} : { vaultPath }),
   }
 }
 
@@ -40,6 +44,7 @@ export function validateCategorySavePayload(value: unknown): CategorySavePayload
 export function validateJournalSavePayload(value: unknown): JournalSavePayload {
   const candidate = expectRecord(value, 'journal payload')
   const createdAt = expectOptionalTimestamp(candidate.createdAt, 'createdAt')
+  const vaultPath = expectOptionalVaultPath(candidate.vaultPath, 'vaultPath')
   return {
     id: expectNonEmptyString(candidate.id, 'id'),
     title: expectString(candidate.title, 'title'),
@@ -51,6 +56,7 @@ export function validateJournalSavePayload(value: unknown): JournalSavePayload {
     ...(candidate.documentId === undefined
       ? {}
       : { documentId: expectNullableId(candidate.documentId, 'documentId') }),
+    ...(vaultPath === undefined ? {} : { vaultPath }),
   }
 }
 
@@ -115,4 +121,49 @@ function expectNonNegativeInteger(value: unknown, field: string): number {
     throw new TypeError(`${field} must be a non-negative integer`)
   }
   return value
+}
+
+export const MAX_SOURCE_URL_LENGTH = 2048
+export const MAX_VAULT_PATH_LENGTH = 1024
+
+/**
+ * Optional http(s) URL. `undefined` means the field was not sent (keep what is
+ * stored); `null` or '' clears it.
+ */
+function expectOptionalUrl(value: unknown, field: string): string | null | undefined {
+  if (value === undefined) return undefined
+  if (value === null || value === '') return null
+  if (typeof value !== 'string') throw new TypeError(`${field} must be a URL`)
+  const trimmed = value.trim()
+  if (trimmed.length > MAX_SOURCE_URL_LENGTH) throw new TypeError(`${field} is too long`)
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new TypeError(`${field} must be http(s)`)
+    }
+    return parsed.toString()
+  } catch {
+    throw new TypeError(`${field} must be a valid URL`)
+  }
+}
+
+/**
+ * Vault paths are relative, slash-separated and cannot climb out of the vault.
+ * `undefined` keeps the stored value; `null`/'' clears it.
+ */
+function expectOptionalVaultPath(value: unknown, field: string): string | null | undefined {
+  if (value === undefined) return undefined
+  if (value === null || value === '') return null
+  if (typeof value !== 'string') throw new TypeError(`${field} must be a path`)
+  const normalized = value.trim().replace(/\\/g, '/')
+  if (!normalized) return null
+  if (normalized.length > MAX_VAULT_PATH_LENGTH) throw new TypeError(`${field} is too long`)
+  if (normalized.startsWith('/') || /^[a-zA-Z]:\//.test(normalized)) {
+    throw new TypeError(`${field} must be relative`)
+  }
+  const segments = normalized.split('/')
+  if (segments.some((segment) => !segment || segment === '.' || segment === '..')) {
+    throw new TypeError(`${field} must stay inside the vault`)
+  }
+  return normalized
 }

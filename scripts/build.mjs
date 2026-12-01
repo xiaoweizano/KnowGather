@@ -45,7 +45,7 @@ async function buildElectronEntry(entry, outDir) {
       sourcemap: true,
       minify: false,
       rollupOptions: {
-        external: ['electron', /^node:/],
+        external: ['electron', /^node:/, 'pdfjs-dist', /^pdfjs-dist\//],
         output: {
           format: 'cjs',
           entryFileNames: 'index.cjs',

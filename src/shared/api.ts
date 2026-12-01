@@ -1,7 +1,9 @@
 import type {
   AttachmentReference,
+  BacklinkHit,
   CategoryRecord,
   CategorySavePayload,
+  DocumentBlockList,
   DocumentRecord,
   DocumentSavePayload,
   DocumentSummary,
@@ -10,11 +12,21 @@ import type {
   JournalSummary,
   RecordKind,
   RevisionSummary,
+  SavedSearchView,
   SaveReceipt,
   SearchHit,
+  SemanticHit,
   TiptapDocument,
 } from './document.js'
-import type { AiChatEvent, AiChatRequest, AiChatResult, AiConfigPatch, AiConfigView, AiTestFailureCode } from './ai.js'
+import type {
+  AiChatEvent,
+  AiChatRequest,
+  AiChatResult,
+  AiConfigPatch,
+  AiConfigView,
+  AiTestFailureCode,
+  EmbeddingStatus,
+} from './ai.js'
 import type {
   ActivityPayload,
   AppInfo,
@@ -24,6 +36,8 @@ import type {
   BackupInfo,
   BackupResult,
   UpdateCheckResult,
+  UpdateDownloadResult,
+  UpdateProgress,
 } from './settings.js'
 
 export interface ImportRequest {
@@ -34,7 +48,7 @@ export interface ImportRequest {
 export interface ImportedDocumentPayload {
   title: string
   html: string
-  format: 'text' | 'markdown' | 'docx'
+  format: 'text' | 'markdown' | 'docx' | 'pdf' | 'html'
   sourceLabel: string
   /** Local `YYYY-MM-DD` inferred from the file name and folder, or null. */
   date: string | null
@@ -56,6 +70,72 @@ export interface ImportPreviewResult {
   failures: ImportFailurePayload[]
   skipped: ImportFailurePayload[]
   canceled: boolean
+}
+
+/** What the tray/notification asked the renderer to show. */
+export type NavigateTarget = 'settings' | { page: 'journal'; day?: string }
+
+export interface CaptureShortcutState {
+  shortcut: string
+  registered: boolean
+}
+
+/** A page reduced to an article body, ready for the editor's sanitizer. */
+export interface ClippedPage {
+  url: string
+  title: string
+  html: string
+  warnings: string[]
+}
+
+export interface VaultStatus {
+  folder: string
+  exists: boolean
+}
+
+export interface VaultExportResult {
+  exported: number
+  attachments: number
+  warnings: string[]
+}
+
+export interface VaultImportResult {
+  created: number
+  updated: number
+  conflicts: number
+  failures: Array<{ path: string; reason: string }>
+}
+
+export interface SyncPeerInfo {
+  deviceId: string
+  deviceName: string
+  manifestAt: string | null
+}
+
+export interface SyncStatus {
+  enabled: boolean
+  folder: string
+  deviceId: string
+  deviceName: string
+  lastSyncAt: string | null
+  lastError: string | null
+  peers: SyncPeerInfo[]
+}
+
+export interface SyncRunResult {
+  /** Remote changes written into this library. */
+  applied: number
+  /** Concurrent edits kept as conflict copies. */
+  conflicts: number
+  /** Remote deletions moved into the trash. */
+  deleted: number
+  /** Local records written to the shared folder. */
+  pushed: number
+  /** Peer records read from the shared folder. */
+  pulled: number
+  /** Records that could not be read or applied. */
+  failures: number
+  durationMs: number
 }
 
 export interface ShizhiApi {
@@ -94,6 +174,22 @@ export interface ShizhiApi {
   }
   search: {
     query(text: string, limit?: number): Promise<SearchHit[]>
+    /** Vector search; empty when no embedding model is configured. */
+    semantic(text: string, limit?: number): Promise<SemanticHit[]>
+    /** Named queries shown under the sidebar search box. */
+    listViews(): Promise<SavedSearchView[]>
+    saveView(name: string, query: string): Promise<SavedSearchView>
+    removeView(id: string): Promise<void>
+  }
+  embeddings: {
+    status(): Promise<EmbeddingStatus>
+    rebuild(): Promise<void>
+  }
+  knowledge: {
+    /** Records that link to, or are paired with, the given record. */
+    backlinks(kind: RecordKind, id: string): Promise<BacklinkHit[]>
+    /** Referenceable top-level blocks of one record. */
+    blocks(kind: RecordKind, id: string): Promise<DocumentBlockList | null>
   }
   attachments: {
     pickImages(): Promise<AttachmentReference[]>
@@ -109,6 +205,22 @@ export interface ShizhiApi {
   imports: {
     pick(request: ImportRequest): Promise<ImportPreviewResult>
   }
+  clipper: {
+    /** Fetches a public page and returns its readable body. */
+    fetch(url: string): Promise<ClippedPage>
+  }
+  vault: {
+    /** Opens a directory picker for the Markdown vault. */
+    pick(): Promise<string | null>
+    status(): Promise<VaultStatus>
+    exportAll(): Promise<VaultExportResult>
+    importAll(): Promise<VaultImportResult>
+  }
+  sync: {
+    pickFolder(): Promise<string | null>
+    status(): Promise<SyncStatus>
+    run(): Promise<SyncRunResult>
+  }
   settings: {
     get(): Promise<AppSettings>
     update(patch: AppSettingsPatch): Promise<AppSettings>
@@ -121,7 +233,11 @@ export interface ShizhiApi {
     openExternal(url: string): Promise<void>
     /** @deprecated Use `backup.export()`; kept for older renderers. */
     exportAll(): Promise<{ saved: boolean; path?: string }>
-    onNavigate(handler: () => void): () => void
+    onNavigate(handler: (target: NavigateTarget) => void): () => void
+    /** Fires when the global capture shortcut (or the tray) asks for the dialog. */
+    onCaptureRequested(handler: () => void): () => void
+    /** Whether the configured global shortcut is actually registered. */
+    getCaptureState(): Promise<CaptureShortcutState>
   }
   export: {
     /** Writes one document's body as a Markdown file. */
@@ -141,6 +257,11 @@ export interface ShizhiApi {
   }
   update: {
     check(feedUrl: string | null): Promise<UpdateCheckResult>
+    /** Downloads the installer to a temporary folder; never runs it silently. */
+    download(url: string): Promise<UpdateDownloadResult>
+    /** Hands a downloaded installer to the OS. */
+    launch(path: string): Promise<void>
+    onProgress(handler: (progress: UpdateProgress) => void): () => void
   }
   activity: {
     list(): Promise<ActivityPayload>
@@ -204,6 +325,14 @@ export const IPC_CHANNELS = {
   historyList: 'shizhi:history:list',
   historyGet: 'shizhi:history:get',
   searchQuery: 'shizhi:search:query',
+  searchSemantic: 'shizhi:search:semantic',
+  embeddingsStatus: 'shizhi:embeddings:status',
+  embeddingsRebuild: 'shizhi:embeddings:rebuild',
+  searchViewsList: 'shizhi:search:views-list',
+  searchViewsSave: 'shizhi:search:views-save',
+  searchViewsRemove: 'shizhi:search:views-remove',
+  knowledgeBacklinks: 'shizhi:knowledge:backlinks',
+  knowledgeBlocks: 'shizhi:knowledge:blocks',
   attachmentsPickImages: 'shizhi:attachments:pick-images',
   attachmentsPickFiles: 'shizhi:attachments:pick-files',
   attachmentsSaveImage: 'shizhi:attachments:save-image',
@@ -211,6 +340,15 @@ export const IPC_CHANNELS = {
   attachmentsOpen: 'shizhi:attachments:open',
   attachmentsSaveAs: 'shizhi:attachments:save-as',
   importsPick: 'shizhi:imports:pick',
+  clipperFetch: 'shizhi:clipper:fetch',
+  vaultPick: 'shizhi:vault:pick',
+  vaultStatus: 'shizhi:vault:status',
+  vaultExport: 'shizhi:vault:export',
+  vaultImport: 'shizhi:vault:import',
+  syncPickFolder: 'shizhi:sync:pick-folder',
+  syncStatus: 'shizhi:sync:status',
+  syncRun: 'shizhi:sync:run',
+  syncChanged: 'shizhi:sync:changed',
   settingsGet: 'shizhi:settings:get',
   settingsUpdate: 'shizhi:settings:update',
   appGetInfo: 'shizhi:app:get-info',
@@ -220,6 +358,8 @@ export const IPC_CHANNELS = {
   appOpenExternal: 'shizhi:app:open-external',
   appExportAll: 'shizhi:app:export-all',
   appNavigate: 'shizhi:app:navigate',
+  appCaptureOpen: 'shizhi:app:capture-open',
+  appCaptureState: 'shizhi:app:capture-state',
   documentsExportMarkdown: 'shizhi:documents:export-markdown',
   journalsExportMarkdown: 'shizhi:journals:export-markdown',
   printDocument: 'shizhi:print:document',
@@ -229,6 +369,9 @@ export const IPC_CHANNELS = {
   backupCreate: 'shizhi:backup:create',
   backupOpenFolder: 'shizhi:backup:open-folder',
   updateCheck: 'shizhi:update:check',
+  updateDownload: 'shizhi:update:download',
+  updateLaunch: 'shizhi:update:launch',
+  updateProgress: 'shizhi:update:progress',
   activityList: 'shizhi:activity:list',
   aiGetConfig: 'shizhi:ai:get-config',
   aiSaveConfig: 'shizhi:ai:save-config',

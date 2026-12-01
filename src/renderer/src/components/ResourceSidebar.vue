@@ -8,6 +8,7 @@ import ContextMenu from './ContextMenu.vue'
 import PromptDialog from './PromptDialog.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import JournalPickerDialog from './JournalPickerDialog.vue'
+import ClipUrlDialog from './ClipUrlDialog.vue'
 import { useI18n } from '../i18n/useI18n'
 import {
   buildCategoryMenu,
@@ -27,7 +28,8 @@ import {
   formatKnowledgeUpdatedAt,
   type KnowledgeEntry,
 } from '../app/knowledgeView'
-import type { SearchHit } from '../../../shared/document'
+import type { SavedSearchView, SearchHit, SemanticHit } from '../../../shared/document'
+import { highlightSegments, parseSearchQuery } from '../../../shared/searchQuery'
 import { shouldDismissLayer } from '../composables/dismissibleLayer'
 
 const props = defineProps<{
@@ -43,13 +45,20 @@ const emit = defineEmits<{
 const documentStore = useDocumentStore()
 const ui = useUiStore()
 const { t } = useI18n()
-const shortcut = formatShortcut(getShizhiApi().platform, 'K')
+const api = getShizhiApi()
+const shortcut = formatShortcut(api.platform, 'K')
 const query = ref('')
 const selectedCategoryId = ref<string | null>('all')
 const selectedTag = ref<string | null>(null)
 const favoritesOnly = ref(false)
 const searchHits = ref<SearchHit[]>([])
 const searching = ref(false)
+const savedViews = ref<SavedSearchView[]>([])
+const viewPromptOpen = ref(false)
+const viewNameError = ref<string | null>(null)
+const semanticMode = ref(false)
+const semanticHits = ref<SemanticHit[]>([])
+let semanticTimer: ReturnType<typeof setTimeout> | null = null
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 const expanded = ref(false)
 const creatingDocument = ref(false)
@@ -63,6 +72,7 @@ const categoryInput = ref<HTMLInputElement | null>(null)
 const createMenuOpen = ref(false)
 const journalPickerOpen = ref(false)
 const creatingFromJournal = ref(false)
+const clipOpen = ref(false)
 const recentLimit = 5
 const contextMenu = ref<{ open: boolean; x: number; y: number; items: ContextMenuItem[] }>({
   open: false, x: 0, y: 0, items: [],
@@ -103,6 +113,22 @@ const filteredEntries = computed(() => {
       })
     }
   }
+  if (query.value.trim() && semanticMode.value && semanticHits.value.length) {
+    for (const hit of semanticHits.value) {
+      if (hit.kind !== 'document' || byId.has(hit.id)) continue
+      const record = documentStore.documents.find((document) => document.id === hit.id)
+      if (!record) continue
+      byId.set(hit.id, {
+        id: record.id,
+        kind: 'document',
+        title: record.title,
+        categoryId: record.categoryId,
+        tags: record.tags,
+        updatedAt: record.updatedAt,
+        record,
+      })
+    }
+  }
   return [...byId.values()]
     .filter((entry) => (favoritesOnly.value ? entry.kind === 'document' && entry.record.favorite : true))
     .filter((entry) => (selectedTag.value ? entry.tags.includes(selectedTag.value) : true))
@@ -113,7 +139,74 @@ const filteredEntries = computed(() => {
 function snippetFor(entry: KnowledgeEntry): string {
   if (!query.value.trim() || entry.kind !== 'document') return ''
   const hit = searchHits.value.find((item) => item.id === entry.id)
-  return hit && !hit.matchedTitle ? hit.snippet : ''
+  if (hit) return hit.matchedTitle ? '' : hit.snippet
+  const semantic = semanticHits.value.find((item) => item.id === entry.id)
+  return semantic?.snippet ?? ''
+}
+
+function toggleSemanticMode(): void {
+  semanticMode.value = !semanticMode.value
+  if (!semanticMode.value) semanticHits.value = []
+}
+
+watch([query, semanticMode], ([value, enabled]) => {
+  if (semanticTimer) clearTimeout(semanticTimer)
+  const needle = value.trim()
+  if (!enabled || !needle) {
+    if (!enabled) semanticHits.value = []
+    return
+  }
+  semanticTimer = setTimeout(() => {
+    void api.search.semantic(needle, 20).then((hits) => {
+      if (query.value.trim() === needle && semanticMode.value) semanticHits.value = hits
+    }).catch(() => {
+      if (query.value.trim() === needle) semanticHits.value = []
+    })
+  }, 320)
+})
+
+const searchTerms = computed(() => parseSearchQuery(query.value).terms)
+
+/**
+ * The snippet split into marked runs. Rendered as elements rather than HTML so
+ * a document body can never inject markup through the search results.
+ */
+function snippetSegments(entry: KnowledgeEntry): Array<{ text: string; mark: boolean }> {
+  return highlightSegments(snippetFor(entry), searchTerms.value)
+}
+
+async function loadSavedViews(): Promise<void> {
+  try {
+    savedViews.value = await api.search.listViews()
+  } catch {
+    savedViews.value = []
+  }
+}
+
+function applySavedView(view: SavedSearchView): void {
+  query.value = view.query
+  void nextTick(() => searchInput.value?.focus())
+}
+
+async function saveCurrentView(name: string): Promise<void> {
+  try {
+    await api.search.saveView(name, query.value)
+    await loadSavedViews()
+    viewPromptOpen.value = false
+    viewNameError.value = null
+    emit('notify', t('search.viewSaved'))
+  } catch (cause) {
+    viewNameError.value = cause instanceof Error ? cause.message : t('search.viewSaveFailed')
+  }
+}
+
+async function removeSavedView(id: string): Promise<void> {
+  try {
+    await api.search.removeView(id)
+    await loadSavedViews()
+  } catch {
+    // A stale view is cosmetic; dropping it can be retried next time.
+  }
 }
 
 /** Every tag in the library, most used first; the tag filter renders these. */
@@ -506,6 +599,7 @@ function handlePointerDown(event: PointerEvent): void {
 onMounted(() => {
   window.addEventListener('keydown', handleGlobalKeydown)
   window.addEventListener('pointerdown', handlePointerDown)
+  void loadSavedViews()
 })
 
 onBeforeUnmount(() => {
@@ -579,6 +673,9 @@ onBeforeUnmount(() => {
             <button type="button" role="menuitem" @click="createMenuOpen = false; openJournalPicker()">
               <AppIcon name="journal" :size="14" /> {{ t('library.newFromJournal') }}
             </button>
+            <button type="button" role="menuitem" @click="createMenuOpen = false; clipOpen = true">
+              <AppIcon name="external" :size="14" /> {{ t('library.clipUrl') }}
+            </button>
           </div>
         </div>
       </div>
@@ -596,6 +693,47 @@ onBeforeUnmount(() => {
       />
       <kbd>{{ shortcut }}</kbd>
     </label>
+
+    <div class="search-help">
+      <span :title="t('search.syntaxHint')">{{ t('search.syntaxShort') }}</span>
+      <div class="search-help-actions">
+        <button
+          type="button"
+          class="semantic-toggle"
+          :class="{ active: semanticMode }"
+          :title="t('search.semanticTitle')"
+          :aria-pressed="semanticMode"
+          @click="toggleSemanticMode"
+        >{{ t('search.semanticToggle') }}</button>
+        <button
+          type="button"
+          class="save-view-link"
+          :disabled="!query.trim()"
+          @click="viewNameError = null; viewPromptOpen = true"
+        >{{ t('search.saveView') }}</button>
+      </div>
+    </div>
+
+    <div v-if="savedViews.length" class="saved-views" :aria-label="t('search.savedViews')">
+      <div
+        v-for="view in savedViews"
+        :key="view.id"
+        class="saved-view-chip"
+        role="button"
+        tabindex="0"
+        :title="view.query"
+        @click="applySavedView(view)"
+        @keydown.enter.prevent="applySavedView(view)"
+      >
+        <span>{{ view.name }}</span>
+        <button
+          type="button"
+          class="saved-view-remove"
+          :aria-label="t('search.removeView', { name: view.name })"
+          @click.stop="removeSavedView(view.id)"
+        >×</button>
+      </div>
+    </div>
 
     <nav class="tree" :aria-label="t('library.treeAria')">
       <button
@@ -714,7 +852,12 @@ onBeforeUnmount(() => {
           <span class="recent-icon" :class="`tone-${entryTone(entry)}`"><AppIcon :name="entryIcon(entry)" :size="17" /></span>
           <span class="recent-copy">
             <strong>{{ entry.title }}</strong>
-            <small v-if="snippetFor(entry)" class="recent-snippet">{{ snippetFor(entry) }}</small>
+            <small v-if="snippetSegments(entry).length" class="recent-snippet">
+              <template v-for="(segment, index) in snippetSegments(entry)" :key="index">
+                <mark v-if="segment.mark">{{ segment.text }}</mark>
+                <template v-else>{{ segment.text }}</template>
+              </template>
+            </small>
             <small v-else>{{ entry.kind === 'journal' ? t('library.journalPrefix') : '' }}{{ formatKnowledgeUpdatedAt(entry.updatedAt) }}</small>
           </span>
           <span v-if="entry.kind === 'document' && entry.record.favorite" class="recent-star" :aria-label="t('library.favoriteBadge')">★</span>
@@ -779,6 +922,18 @@ onBeforeUnmount(() => {
       @close="pendingAction = null"
     />
 
+    <PromptDialog
+      :open="viewPromptOpen"
+      :title="t('search.saveViewTitle')"
+      :label="t('search.saveViewLabel')"
+      :initial-value="query"
+      :error="viewNameError"
+      maxlength="60"
+      :confirm-label="t('search.saveView')"
+      @submit="saveCurrentView"
+      @close="viewPromptOpen = false; viewNameError = null"
+    />
+
     <JournalPickerDialog
       :open="journalPickerOpen"
       :journals="documentStore.journals"
@@ -787,6 +942,12 @@ onBeforeUnmount(() => {
       :busy="creatingFromJournal"
       @submit="createFromJournal"
       @close="journalPickerOpen = false"
+    />
+
+    <ClipUrlDialog
+      :open="clipOpen"
+      @saved="emit('notify', t('clip.saved', { title: $event }))"
+      @close="clipOpen = false"
     />
   </aside>
 </template>
@@ -847,7 +1008,7 @@ onBeforeUnmount(() => {
   height: 38px;
   align-items: center;
   gap: 8px;
-  margin: 0 18px 16px;
+  margin: 0 18px 6px;
   padding: 0 10px;
   border: 1px solid transparent;
   border-radius: 10px;
@@ -880,6 +1041,101 @@ onBeforeUnmount(() => {
   color: var(--text-hint);
   font-family: inherit;
   font-size: 10px;
+}
+
+.search-help {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 20px 8px;
+  color: var(--text-hint);
+  font-size: 9px;
+}
+
+.search-help span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-help-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.semantic-toggle {
+  padding: 1px 6px;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 9px;
+}
+
+.semantic-toggle.active {
+  border-color: var(--accent);
+  background: var(--accent-faint);
+  color: var(--accent-strong);
+}
+
+.save-view-link {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-strong);
+  cursor: pointer;
+  font: inherit;
+  font-size: 9px;
+}
+
+.save-view-link:disabled {
+  color: var(--text-hint);
+  cursor: default;
+}
+
+.saved-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 18px 10px;
+}
+
+.saved-view-chip {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 7px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: var(--surface-chip);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 9.5px;
+}
+
+.saved-view-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.saved-view-remove {
+  padding: 0 1px;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  font: inherit;
+  line-height: 1;
+}
+
+.saved-view-remove:hover {
+  color: var(--state-danger-fg);
 }
 
 .tree {
@@ -1083,6 +1339,12 @@ onBeforeUnmount(() => {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   white-space: normal;
+}
+
+.recent-copy .recent-snippet mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent-strong);
 }
 
 .tree-drag {

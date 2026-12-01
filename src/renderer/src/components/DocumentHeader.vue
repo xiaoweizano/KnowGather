@@ -18,6 +18,7 @@ const emit = defineEmits<{
   exportMarkdown: []
   exportPdf: []
   openHistory: []
+  openJournal: []
 }>()
 
 const { t, locale } = useI18n()
@@ -188,9 +189,15 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="tag-row">
-      <span v-if="document.sourceJournalId" class="source-chip">
+      <button
+        v-if="document.sourceJournalId"
+        type="button"
+        class="source-chip"
+        :title="t('document.openSourceJournal')"
+        @click="emit('openJournal')"
+      >
         <AppIcon name="journal" :size="12" /> {{ t('document.sourceJournal') }}
-      </span>
+      </button>
       <span v-for="tag in document.tags" :key="tag" class="tag-chip">
         {{ tag }}
         <button
@@ -390,11 +397,18 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 4px;
   padding: 0 9px;
+  border: 0;
   border-radius: 999px;
   background: var(--state-success-bg);
   color: var(--state-success-fg);
+  cursor: pointer;
+  font: inherit;
   font-size: 9px;
   font-weight: 600;
+}
+
+.source-chip:hover {
+  filter: brightness(0.96);
 }
 
 .tag-chip:nth-child(2) {

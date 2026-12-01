@@ -7,6 +7,7 @@ import { createEditorExtensions } from '../core/extensions'
 import { createRichBlockViews, RICH_NODE_NAMES } from '../core/richBlockNodeViews'
 import { sanitizeClipboardHtml } from '../core/clipboardSanitizer'
 import { detectSlashTrigger, type SlashMenuItem, type SlashTrigger } from '../core/overlayModel'
+import { detectWikiLinkTrigger, type WikiLinkTrigger, type WikiTarget } from '../core/wikiLinkMenuModel'
 import { insertRichContent, isRichSlashAction, richSlashContent } from '../core/slashInsert'
 import { runEditorCommand } from '../core/editorCommands'
 import { useUiStore } from '../../stores/ui'
@@ -14,6 +15,9 @@ import { useI18n } from '../../i18n/useI18n'
 import BubbleMenu from './BubbleMenu.vue'
 import ImageControls from './ImageControls.vue'
 import SlashMenu from './SlashMenu.vue'
+import WikiLinkMenu from './WikiLinkMenu.vue'
+import BlockPickerDialog from '../../components/BlockPickerDialog.vue'
+import PromptDialog from '../../components/PromptDialog.vue'
 import TableGrowHandles from './TableGrowHandles.vue'
 import '../styles/document.css'
 
@@ -33,12 +37,20 @@ const emit = defineEmits<{
   /** Files dropped or pasted into the body; the pane persists and inserts them. */
   requestFiles: [files: File[]]
   settingsChange: [settings: { foldHeadings: boolean; lineNumbers: boolean }]
+  /** A `[[link]]` or backlink was clicked; the page decides where to go. */
+  openRecord: [kind: 'document' | 'journal', id: string]
+  /** An inline block reference was clicked. */
+  openBlock: [docId: string, blockId: string]
 }>()
 
 const host = ref<HTMLDivElement | null>(null)
 const editor = shallowRef<Editor | null>(null)
 const composing = ref(false)
 const slashTrigger = ref<SlashTrigger | null>(null)
+const wikiTrigger = ref<WikiLinkTrigger | null>(null)
+const blockPickerOpen = ref(false)
+const blockPickerMode = ref<'link' | 'embed'>('link')
+const footnoteEdit = ref<{ id: string | null; text: string } | null>(null)
 const ui = useUiStore()
 const { t, locale } = useI18n()
 let lastSerializedContent = ''
@@ -58,6 +70,11 @@ onMounted(async () => {
         initialFolds: readFolds(props.documentId),
         onFoldsChanged: (folds) => writeFolds(props.documentId, folds),
         lineNumbers: ui.showLineNumbers,
+        onOpenWikiLink: (target) => emit('openRecord', target.kind, target.id),
+        onOpenBlock: (target) => emit('openBlock', target.docId, target.blockId),
+        onEditFootnote: (footnote) => {
+          footnoteEdit.value = { id: footnote.id, text: footnote.text }
+        },
       }).filter((extension) => !RICH_NODE_NAMES.has(extension.name)),
       ...createRichBlockViews(),
     ],
@@ -82,11 +99,13 @@ onMounted(async () => {
       }
       publishContent(currentEditor)
       syncSlashTrigger(currentEditor)
+      syncWikiTrigger(currentEditor)
     },
     onSelectionUpdate: ({ editor: currentEditor }) => {
       const { from, to } = currentEditor.state.selection
       emit('selectionChange', from !== to)
       syncSlashTrigger(currentEditor)
+      syncWikiTrigger(currentEditor)
     },
     onFocus: () => emit('focusChange', true),
     onBlur: () => emit('focusChange', false),
@@ -109,6 +128,7 @@ onBeforeUnmount(() => {
 function handleCompositionStart(): void {
   composing.value = true
   slashTrigger.value = null
+  wikiTrigger.value = null
 }
 
 function handleCompositionEnd(): void {
@@ -119,6 +139,7 @@ function handleCompositionEnd(): void {
     if (editor.value) {
       publishContent(editor.value)
       syncSlashTrigger(editor.value)
+      syncWikiTrigger(editor.value)
     }
   })
 }
@@ -133,8 +154,79 @@ function syncSlashTrigger(currentEditor: Editor): void {
   slashTrigger.value = detectSlashTrigger(textBefore, from, { composing: composing.value })
 }
 
+function syncWikiTrigger(currentEditor: Editor): void {
+  if (composing.value || !currentEditor.state.selection.empty) {
+    wikiTrigger.value = null
+    return
+  }
+  const { from, $from } = currentEditor.state.selection
+  const textBefore = $from.parent.textBetween(0, $from.parentOffset, '\n', '\0')
+  wikiTrigger.value = detectWikiLinkTrigger(textBefore, from, { composing: composing.value })
+}
+
 function closeSlashMenu(): void {
   slashTrigger.value = null
+}
+
+function closeWikiMenu(): void {
+  wikiTrigger.value = null
+}
+
+function selectWikiTarget(target: WikiTarget): void {
+  const currentEditor = editor.value
+  const trigger = wikiTrigger.value
+  if (!currentEditor || !trigger) return
+  currentEditor
+    .chain()
+    .focus()
+    .deleteRange({ from: trigger.start, to: currentEditor.state.selection.from })
+    .insertWikiLink({ targetId: target.id, label: target.title, kind: target.kind })
+    .insertContent(' ')
+    .run()
+  wikiTrigger.value = null
+  publishContent(currentEditor)
+}
+
+function selectBlock(payload: {
+  kind: 'document' | 'journal'
+  docId: string
+  blockId: string
+  title: string
+  text: string
+}): void {
+  const currentEditor = editor.value
+  if (!currentEditor) return
+  const label = `${payload.title} › ${payload.text}`
+  if (blockPickerMode.value === 'embed') {
+    insertRichContent(currentEditor, {
+      type: 'blockEmbed',
+      attrs: {
+        docId: payload.docId,
+        blockId: payload.blockId,
+        label: payload.title,
+        snapshot: payload.text,
+      },
+    })
+  } else {
+    currentEditor
+      .chain()
+      .focus()
+      .insertBlockReference({ docId: payload.docId, blockId: payload.blockId, label })
+      .insertContent(' ')
+      .run()
+  }
+  blockPickerOpen.value = false
+  publishContent(currentEditor)
+}
+
+function submitFootnote(text: string): void {
+  const currentEditor = editor.value
+  const editing = footnoteEdit.value
+  if (!currentEditor || !editing) return
+  if (editing.id) currentEditor.chain().focus().updateFootnote(editing.id, text).run()
+  else currentEditor.chain().focus().insertFootnote({ text }).run()
+  footnoteEdit.value = null
+  publishContent(currentEditor)
 }
 
 function selectSlashItem(item: SlashMenuItem): void {
@@ -153,6 +245,17 @@ function selectSlashItem(item: SlashMenuItem): void {
     emit('requestAttachment')
   } else if (item.action === 'table') {
     emit('insertTable')
+  } else if (item.action === 'wikiLink') {
+    // Reuse the typed `[[` flow so the picker behaves identically whichever
+    // entry point the user took.
+    const at = currentEditor.state.selection.from
+    currentEditor.chain().focus().insertContent('[[').run()
+    wikiTrigger.value = { start: at, query: '' }
+  } else if (item.action === 'blockRef' || item.action === 'blockEmbed') {
+    blockPickerMode.value = item.action === 'blockEmbed' ? 'embed' : 'link'
+    blockPickerOpen.value = true
+  } else if (item.action === 'footnote') {
+    footnoteEdit.value = { id: null, text: '' }
   } else if (isRichSlashAction(item.action)) {
     insertRichContent(currentEditor, richSlashContent(item.action))
   }
@@ -269,6 +372,29 @@ defineExpose({
     :suppressed="composing"
     @select="selectSlashItem"
     @close="closeSlashMenu"
+  />
+  <WikiLinkMenu
+    v-if="editor && wikiTrigger"
+    :editor="editor"
+    :trigger="wikiTrigger"
+    :suppressed="composing"
+    @select="selectWikiTarget"
+    @close="closeWikiMenu"
+  />
+  <BlockPickerDialog
+    :open="blockPickerOpen"
+    :mode="blockPickerMode"
+    @select="selectBlock"
+    @close="blockPickerOpen = false"
+  />
+  <PromptDialog
+    :open="footnoteEdit !== null"
+    :title="t('footnote.editTitle')"
+    :label="t('footnote.label')"
+    :initial-value="footnoteEdit?.text ?? ''"
+    maxlength="300"
+    @submit="submitFootnote"
+    @close="footnoteEdit = null"
   />
   <BubbleMenu v-if="editor" :editor="editor" :composing="composing" />
   <ImageControls v-if="editor" :editor="editor" />

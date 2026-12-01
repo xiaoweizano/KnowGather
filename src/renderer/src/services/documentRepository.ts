@@ -1,7 +1,9 @@
 import type {
+  BacklinkHit,
   CategoryRecord,
   CategorySavePayload,
   DocumentRecord,
+  DocumentBlockList,
   DocumentSavePayload,
   DocumentSummary,
   JournalRecord,
@@ -13,7 +15,15 @@ import type {
   SearchHit,
   TiptapDocument,
 } from '../../../shared/document'
-import { countDocumentCharacters, documentPlainText, searchSnippet } from '../../../shared/documentText'
+import { countDocumentCharacters, documentPlainText } from '../../../shared/documentText'
+import { assignMissingBlockIds, BLOCK_ID_ATTRIBUTE } from '../../../shared/blockIds'
+import { extractWikiLinks } from '../../../shared/wikiLinks'
+import {
+  isEmptySearchQuery,
+  parseSearchQuery,
+  scoreSearchCandidate,
+  type SearchCandidate,
+} from '../../../shared/searchQuery'
 
 export interface DocumentRepository {
   list(): Promise<DocumentSummary[]>
@@ -38,6 +48,8 @@ export interface KnowledgeRepository extends DocumentRepository {
   listRevisions(kind: RecordKind, id: string): Promise<RevisionSummary[]>
   getRevision(kind: RecordKind, id: string, version: number): Promise<TiptapDocument | null>
   search(query: string, limit?: number): Promise<SearchHit[]>
+  backlinks(kind: RecordKind, id: string): Promise<BacklinkHit[]>
+  blocks(kind: RecordKind, id: string): Promise<DocumentBlockList | null>
 }
 
 interface KnowledgeDatabaseV1 {
@@ -112,7 +124,10 @@ export class BrowserDocumentRepository implements KnowledgeRepository {
       updatedAt: backdated ?? now,
       deletedAt: null,
       sourceJournalId: payload.sourceJournalId ?? current?.sourceJournalId ?? null,
+      sourceUrl: payload.sourceUrl === undefined ? current?.sourceUrl ?? null : payload.sourceUrl,
+      vaultPath: payload.vaultPath === undefined ? current?.vaultPath ?? null : payload.vaultPath,
     }
+    assignMissingBlockIds(record.content)
     database.documents[record.id] = record
     this.writeDatabase(database)
     return { revision: record.revision, version: record.version, savedAt: record.updatedAt, created: !current }
@@ -238,7 +253,9 @@ export class BrowserDocumentRepository implements KnowledgeRepository {
       updatedAt: backdated ?? now,
       deletedAt: null,
       documentId: payload.documentId ?? current?.documentId ?? null,
+      vaultPath: payload.vaultPath === undefined ? current?.vaultPath ?? null : payload.vaultPath,
     }
+    assignMissingBlockIds(record.content)
     database.journalEntries[record.id] = record
     this.writeDatabase(database)
     return { revision: record.revision, version: record.version, savedAt: record.updatedAt, created: !current }
@@ -288,42 +305,101 @@ export class BrowserDocumentRepository implements KnowledgeRepository {
   }
 
   async search(query: string, limit = 40): Promise<SearchHit[]> {
-    const needle = query.trim().toLocaleLowerCase('zh-CN')
-    if (!needle) return []
+    const parsed = parseSearchQuery(query)
+    if (isEmptySearchQuery(parsed)) return []
     const database = this.readDatabase()
+    const categories = new Map<string, string>()
+    for (const category of Object.values(database.categories)) {
+      if (category.deletedAt === null) categories.set(category.id, category.name)
+    }
     const hits: SearchHit[] = []
+    const collect = (
+      kind: RecordKind,
+      records: Record<string, DocumentRecord | JournalRecord>,
+    ): void => {
+      for (const record of Object.values(records)) {
+        if (record.deletedAt !== null) continue
+        const candidate: SearchCandidate = {
+          id: record.id,
+          kind,
+          title: record.title,
+          tags: kind === 'document' ? (record as DocumentRecord).tags : [],
+          categoryId: record.categoryId,
+          favorite: kind === 'document' && (record as DocumentRecord).favorite,
+          updatedAt: record.updatedAt,
+          searchText: documentPlainText(record.content),
+        }
+        const scored = scoreSearchCandidate(candidate, parsed, categories)
+        if (!scored) continue
+        hits.push({
+          id: record.id,
+          kind,
+          title: record.title,
+          snippet: scored.snippet,
+          matchedTitle: scored.matchedTitle,
+          updatedAt: record.updatedAt,
+          score: scored.score,
+          match: scored.match,
+          highlights: scored.highlights,
+        })
+      }
+    }
+    collect('document', database.documents)
+    collect('journal', database.journalEntries)
+    return hits
+      .sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || b.updatedAt.localeCompare(a.updatedAt))
+      .slice(0, Math.max(1, limit))
+  }
+
+  async backlinks(kind: RecordKind, id: string): Promise<BacklinkHit[]> {
+    const database = this.readDatabase()
+    const found = new Map<string, BacklinkHit>()
+    const add = (record: BacklinkHit): void => {
+      const key = `${record.kind}:${record.id}`
+      const existing = found.get(key)
+      if (!existing || (record.relation === 'promoted' && existing.relation === 'mention')) {
+        found.set(key, record)
+      }
+    }
     for (const document of Object.values(database.documents)) {
       if (document.deletedAt !== null) continue
-      const text = documentPlainText(document.content)
-      const matchedTitle = document.title.toLocaleLowerCase('zh-CN').includes(needle)
-        || document.tags.some((tag) => tag.toLocaleLowerCase('zh-CN').includes(needle))
-      const snippet = searchSnippet(text, needle)
-      if (!matchedTitle && snippet === null) continue
-      hits.push({
-        id: document.id,
-        kind: 'document',
-        title: document.title,
-        snippet: snippet ?? '',
-        matchedTitle,
-        updatedAt: document.updatedAt,
-      })
+      if (extractWikiLinks(document.content).includes(id)) {
+        add({ id: document.id, kind: 'document', title: document.title, updatedAt: document.updatedAt, relation: 'mention' })
+      }
+      if (kind === 'journal' && document.sourceJournalId === id) {
+        add({ id: document.id, kind: 'document', title: document.title, updatedAt: document.updatedAt, relation: 'promoted' })
+      }
     }
     for (const journal of Object.values(database.journalEntries)) {
       if (journal.deletedAt !== null) continue
-      const text = documentPlainText(journal.content)
-      const matchedTitle = journal.title.toLocaleLowerCase('zh-CN').includes(needle)
-      const snippet = searchSnippet(text, needle)
-      if (!matchedTitle && snippet === null) continue
-      hits.push({
-        id: journal.id,
-        kind: 'journal',
-        title: journal.title,
-        snippet: snippet ?? '',
-        matchedTitle,
-        updatedAt: journal.updatedAt,
-      })
+      if (extractWikiLinks(journal.content).includes(id)) {
+        add({ id: journal.id, kind: 'journal', title: journal.title, updatedAt: journal.updatedAt, relation: 'mention' })
+      }
+      if (kind === 'document' && journal.documentId === id) {
+        add({ id: journal.id, kind: 'journal', title: journal.title, updatedAt: journal.updatedAt, relation: 'promoted' })
+      }
     }
-    return hits.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, Math.max(1, limit))
+    return [...found.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  }
+
+  async blocks(kind: RecordKind, id: string): Promise<DocumentBlockList | null> {
+    const database = this.readDatabase()
+    const record = kind === 'document' ? database.documents[id] : database.journalEntries[id]
+    if (!record || record.deletedAt !== null) return null
+    const content = clone(record.content)
+    assignMissingBlockIds(content)
+    const blocks = content.content.flatMap((node) => {
+      const blockId = node.attrs?.[BLOCK_ID_ATTRIBUTE]
+      if (typeof blockId !== 'string' || !blockId) return []
+      const text = documentPlainText({ type: 'doc', content: [node] }).slice(0, 120)
+      return [{
+        blockId,
+        type: node.type,
+        ...(node.type === 'heading' ? { level: Number(node.attrs?.level ?? 1) } : {}),
+        text: text || `[${node.type}]`,
+      }]
+    })
+    return { kind, id, title: record.title, blocks }
   }
 
   private readDatabase(): KnowledgeDatabaseV2 {

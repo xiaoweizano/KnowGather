@@ -48,6 +48,7 @@ export const AI_TOOL_META: readonly AiToolMeta[] = [
   { name: 'read_journal', labelKey: 'aiTool.read_journal', icon: 'journal', danger: 'read', available: true },
   { name: 'list_documents', labelKey: 'aiTool.list_documents', icon: 'library', danger: 'read', available: true },
   { name: 'search_documents', labelKey: 'aiTool.search_documents', icon: 'search', danger: 'read', available: true },
+  { name: 'semantic_search', labelKey: 'aiTool.semantic_search', icon: 'sparkles', danger: 'read', available: true },
   { name: 'read_document', labelKey: 'aiTool.read_document', icon: 'library', danger: 'read', available: true },
   { name: 'list_categories', labelKey: 'aiTool.list_categories', icon: 'folder', danger: 'read', available: true },
   { name: 'create_document', labelKey: 'aiTool.create_document', icon: 'filePlus', danger: 'write', available: true },
@@ -147,6 +148,7 @@ export function summarizeToolInput(name: string, input: unknown): string {
     case 'create_journal':
       return [pick('day'), pick('title')].filter(Boolean).join(' / ')
     case 'search_documents':
+    case 'semantic_search':
     case 'search_files':
       return [pick('query') || pick('pattern'), pick('content')].filter(Boolean).join(' · ')
     case 'read_file':

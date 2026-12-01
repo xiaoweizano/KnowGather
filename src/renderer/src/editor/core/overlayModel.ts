@@ -1,7 +1,7 @@
 import type { EditorCommand } from './editorCommands'
 import { translate } from '../../i18n'
 
-export type SlashAction = 'image' | 'attachment' | 'table' | 'math' | 'diagram' | 'callout' | 'toggle' | 'columns'
+export type SlashAction = 'image' | 'attachment' | 'table' | 'math' | 'diagram' | 'callout' | 'toggle' | 'columns' | 'wikiLink' | 'blockRef' | 'blockEmbed' | 'footnote'
 
 export interface SlashMenuItem {
   key: string
@@ -37,6 +37,10 @@ export const SLASH_MENU_ITEMS: readonly SlashMenuItem[] = [
   { key: 'callout', labelKey: 'editor.callout', descriptionKey: 'editor.slash.calloutDesc', icon: 'callout', keywords: ['callout', 'note', 'highlight', '高亮块', '提示'], action: 'callout' },
   { key: 'toggle', labelKey: 'editor.toggle', descriptionKey: 'editor.slash.toggleDesc', icon: 'toggle', keywords: ['toggle', 'details', 'collapse', '折叠块', '折叠'], action: 'toggle' },
   { key: 'columns', labelKey: 'editor.columns', descriptionKey: 'editor.slash.columnsDesc', icon: 'columns', keywords: ['columns', 'layout', '分栏', '卡片'], action: 'columns' },
+  { key: 'wikiLink', labelKey: 'editor.wikiLink', descriptionKey: 'editor.slash.wikiLinkDesc', icon: 'link', keywords: ['link', 'wiki', 'reference', '链接', '双链', '引用'], action: 'wikiLink' },
+  { key: 'blockRef', labelKey: 'editor.blockRef', descriptionKey: 'editor.slash.blockRefDesc', icon: 'quoteCard', keywords: ['block', 'reference', '块引用', '引用块'], action: 'blockRef' },
+  { key: 'blockEmbed', labelKey: 'editor.blockEmbed', descriptionKey: 'editor.slash.blockEmbedDesc', icon: 'columns', keywords: ['embed', 'block', '嵌入块', '嵌入'], action: 'blockEmbed' },
+  { key: 'footnote', labelKey: 'editor.footnote', descriptionKey: 'editor.slash.footnoteDesc', icon: 'quoteCard', keywords: ['footnote', 'note', '脚注', '注释'], action: 'footnote' },
 ]
 
 export function slashItemLabel(item: SlashMenuItem): string {

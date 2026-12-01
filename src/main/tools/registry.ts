@@ -3,6 +3,7 @@ import type {
   DocumentSummary,
   JournalSummary,
   SearchHit,
+  SemanticHit,
   TiptapDocument,
 } from '../../shared/document.js'
 
@@ -18,6 +19,10 @@ export interface ToolContext {
   knowledge: KnowledgeApi
   /** Marks the renderer's document list as stale after a write. */
   notifyDocumentsChanged(): void
+  /** Present only when an embedding model is configured and the index works. */
+  semantic?: {
+    search(query: string, limit: number): Promise<SemanticHit[]>
+  }
   signal: AbortSignal
 }
 
@@ -115,7 +120,7 @@ export class ToolError extends Error {
 
 export interface ToolRegistry {
   /** Definitions for the model; excludes tools whose prerequisite is unset. */
-  definitions(context: Pick<ToolContext, 'workspaceRoot'>): AiToolDefinition[]
+  definitions(context: Pick<ToolContext, 'workspaceRoot' | 'semantic'>): AiToolDefinition[]
   execute(name: string, input: unknown, context: ToolContext): Promise<string>
   meta(name: string): AiTool | undefined
 }
@@ -127,7 +132,7 @@ export interface ToolRegistry {
  * root the file and shell tools are not merely denied, they are not advertised,
  * so the model never wastes a turn discovering they are off.
  */
-export function createToolRegistry(tools: ReadonlyArray<AiTool & { available?: (context: Pick<ToolContext, 'workspaceRoot'>) => boolean }>): ToolRegistry {
+export function createToolRegistry(tools: ReadonlyArray<AiTool & { available?: (context: Pick<ToolContext, 'workspaceRoot' | 'semantic'>) => boolean }>): ToolRegistry {
   const byName = new Map(tools.map((tool) => [tool.definition.name, tool]))
   return {
     definitions(context) {

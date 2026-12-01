@@ -84,7 +84,7 @@ describe('schema v2 knowledge repository', () => {
 
     // The upgrade keeps the v2 file beside the new index as the complete copy.
     const raw = JSON.parse(await readFile(path.join(directory, 'shizhi-documents.json'), 'utf8'))
-    expect(raw.schemaVersion).toBe(3)
+    expect(raw.schemaVersion).toBe(4)
     expect(raw.documents['doc-deleted'].deletedAt).toBe('2026-01-03T00:00:00.000Z')
     expect(raw.categories).toEqual({})
     expect(raw.journalEntries).toEqual({})

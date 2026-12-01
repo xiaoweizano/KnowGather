@@ -1,5 +1,5 @@
 import StarterKit from '@tiptap/starter-kit'
-import type { Editor } from '@tiptap/core'
+import { Extension, type Editor } from '@tiptap/core'
 import Underline from '@tiptap/extension-underline'
 import Link from '@tiptap/extension-link'
 // Placeholder has to come from the same @tiptap/extensions build as the rest of
@@ -28,7 +28,20 @@ import { BlockFormat } from '../extensions/blockFormat'
 import { CalloutBlock, Column, ColumnsBlock, DiagramBlock, MathBlock, ToggleBlock } from '../extensions/richBlocks'
 import { TableKeyboard } from '../extensions/tableKeyboard'
 import { CodeHighlight } from '../extensions/codeBlock'
+import { BlockIdentity } from '../extensions/blockIdentity'
+import { WikiLink, type WikiLinkTarget } from '../extensions/wikiLink'
+import { BlockReference, type BlockReferenceTarget } from '../extensions/blockReference'
+import { BlockEmbed } from '../extensions/blockEmbed'
+import { Footnote } from '../extensions/footnote'
+import { createDragHandlePlugin } from './dragHandle'
 import { translate } from '../../i18n'
+
+const DragHandle = Extension.create({
+  name: 'dragHandle',
+  addProseMirrorPlugins() {
+    return [createDragHandlePlugin()]
+  },
+})
 
 export interface EditorFeatureOptions {
   /** Fold buttons on H1–H3. Disabled hides them and ignores stored folds. */
@@ -38,6 +51,12 @@ export interface EditorFeatureOptions {
   onFoldsChanged?: (folds: string[]) => void
   /** Block-level line numbers. */
   lineNumbers?: boolean
+  /** Called when an internal `[[link]]` is clicked. */
+  onOpenWikiLink?: (target: WikiLinkTarget) => void
+  /** Called when an inline block reference is clicked. */
+  onOpenBlock?: (target: BlockReferenceTarget) => void
+  /** Called when a footnote marker is clicked. */
+  onEditFootnote?: (footnote: { id: string; text: string; number: number }) => void
 }
 
 /**
@@ -71,6 +90,11 @@ export function createEditorExtensions(options: EditorFeatureOptions = {}) {
         target: '_blank',
       },
     }),
+    WikiLink.configure({ onOpen: options.onOpenWikiLink }),
+    BlockReference.configure({ onOpen: options.onOpenBlock }),
+    BlockEmbed,
+    Footnote.configure({ onEdit: options.onEditFootnote }),
+    BlockIdentity,
     TextStyle,
     FontSize,
     Color,
@@ -102,6 +126,7 @@ export function createEditorExtensions(options: EditorFeatureOptions = {}) {
     }),
     FoldCommands,
     BlockNumbers.configure({ enabled: options.lineNumbers ?? false }),
+    DragHandle,
     Placeholder.configure({
       // Cells get no hint: "开始记录此刻的想法…" inside a grid reads as leftover
       // body text. An empty string still marks the node as empty for layout,

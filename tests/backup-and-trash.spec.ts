@@ -96,9 +96,11 @@ describe('backup archives', () => {
     await repository.save(payload('doc-snap'))
 
     expect(await service.isDue(1)).toBe(true)
+    // One fixed base time: Date.now() drifting between calls used to collide
+    // two snapshots on the same second under load.
+    const base = new Date()
     for (let index = 0; index < 3; index += 1) {
-      // Distinct seconds, so each snapshot directory name is unique.
-      await service.createSnapshot(new Date(Date.now() - index * 1000))
+      await service.createSnapshot(new Date(base.getTime() - index * 1000))
     }
     const snapshots = await service.listSnapshots()
     expect(snapshots).toHaveLength(3)

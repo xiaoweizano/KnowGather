@@ -1,25 +1,36 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type {
+  BacklinkHit,
   CategoryRecord,
   CategorySavePayload,
   DocumentRecord,
   DocumentSavePayload,
   DocumentSummary,
+  DocumentBlockList,
   JournalRecord,
   JournalSavePayload,
   JournalSummary,
   RecordKind,
   RevisionSummary,
   SaveReceipt,
+  SearchCorpusEntry,
   SearchHit,
+  SyncRecordMeta,
   TiptapDocument,
 } from '../shared/document.js'
+import { assignMissingBlockIds, BLOCK_ID_ATTRIBUTE } from '../shared/blockIds.js'
+import { extractWikiLinks } from '../shared/wikiLinks.js'
+import {
+  isEmptySearchQuery,
+  parseSearchQuery,
+  scoreSearchCandidate,
+  type SearchCandidate,
+} from '../shared/searchQuery.js'
 import {
   countDocumentCharacters,
   documentPlainText,
-  searchSnippet,
 } from '../shared/documentText.js'
 import {
   validateCategorySavePayload,
@@ -46,15 +57,17 @@ import {
 interface DocumentIndexEntry extends Omit<DocumentRecord, 'content'> {
   characters: number
   searchText: string
+  links: string[]
 }
 
 interface JournalIndexEntry extends Omit<JournalRecord, 'content'> {
   characters: number
   searchText: string
+  links: string[]
 }
 
 interface KnowledgeIndexFile {
-  schemaVersion: 3
+  schemaVersion: 4
   documents: Record<string, DocumentIndexEntry>
   categories: Record<string, CategoryRecord>
   journalEntries: Record<string, JournalIndexEntry>
@@ -82,7 +95,7 @@ export const MAX_REVISIONS = 20
 export const TRASH_RETENTION_DAYS = 30
 
 const EMPTY_INDEX = (): KnowledgeIndexFile => ({
-  schemaVersion: 3,
+  schemaVersion: 4,
   documents: {},
   categories: {},
   journalEntries: {},
@@ -219,6 +232,9 @@ export class AtomicDocumentRepository {
   save(payload: DocumentSavePayload): Promise<SaveReceipt> {
     return this.enqueue(async () => {
       const validated = validateDocumentSavePayload(payload)
+      // Every top-level block gets a stable id the first time it is saved, so
+      // another document can reference it without the user doing anything.
+      assignMissingBlockIds(validated.content)
       const index = await this.readIndex()
       const current = index.documents[validated.id]
       // A tombstoned record never accepts a save; it must be restored first.
@@ -258,6 +274,8 @@ export class AtomicDocumentRepository {
         updatedAt,
         deletedAt: null,
         sourceJournalId: validated.sourceJournalId ?? current?.sourceJournalId ?? null,
+        sourceUrl: validated.sourceUrl === undefined ? current?.sourceUrl ?? null : validated.sourceUrl,
+        vaultPath: validated.vaultPath === undefined ? current?.vaultPath ?? null : validated.vaultPath,
       }
       // Read the version being superseded *before* the new body lands: the
       // history must hold what the user had, not what they just wrote.
@@ -275,6 +293,7 @@ export class AtomicDocumentRepository {
   saveJournal(payload: JournalSavePayload): Promise<SaveReceipt> {
     return this.enqueue(async () => {
       const validated = validateJournalSavePayload(payload)
+      assignMissingBlockIds(validated.content)
       const index = await this.readIndex()
       const current = index.journalEntries[validated.id]
       // A tombstoned entry never accepts a save: an autosave armed before the
@@ -311,6 +330,7 @@ export class AtomicDocumentRepository {
         updatedAt: backdated ?? now,
         deletedAt: null,
         documentId: validated.documentId ?? current?.documentId ?? null,
+        vaultPath: validated.vaultPath === undefined ? current?.vaultPath ?? null : validated.vaultPath,
       }
       // Same rule as documents: read the superseded body before overwriting it.
       const previousBody = current ? await this.tryReadBody('journal', current.id) : null
@@ -371,6 +391,24 @@ export class AtomicDocumentRepository {
       return Object.values(index.categories)
         .filter((category) => category.deletedAt === null)
         .sort(compareCategories)
+    })
+  }
+
+  /** Records the Markdown-vault path without counting as a content edit. */
+  setVaultPath(kind: RecordKind, id: string, vaultPath: string | null): Promise<void> {
+    return this.enqueue(async () => {
+      const index = await this.readIndex()
+      const collection = kind === 'document' ? index.documents : index.journalEntries
+      const current = collection[id]
+      if (!current || current.deletedAt !== null) return
+      if ((current.vaultPath ?? null) === vaultPath) return
+      collection[id] = { ...current, vaultPath }
+      const body = await this.tryReadBody(kind, id)
+      if (body) {
+        body.vaultPath = vaultPath
+        await this.writeBody(kind, body)
+      }
+      await this.writeIndex(index)
     })
   }
 
@@ -543,17 +581,22 @@ export class AtomicDocumentRepository {
   /* ---------------------------------------------------------------- search */
 
   /**
-   * Substring search over titles, tags and bodies.
+   * Ranked search over titles, tags and bodies.
    *
-   * The body text lives in the index, so this never opens a record file. Both
-   * the query and the stored text are lower-cased with `zh-CN` collation,
-   * which is what makes a Chinese phrase match without tokenisation.
+   * The body text lives in the index, so this never opens a record file.
+   * Filtering and scoring live in `shared/searchQuery.ts`, which the browser
+   * fallback reuses, so the preview and the app agree on order.
    */
   search(query: string, limit = 40): Promise<SearchHit[]> {
     return this.enqueue(async () => {
-      const needle = query.trim().toLocaleLowerCase('zh-CN')
-      if (!needle) return []
+      const parsed = parseSearchQuery(query)
+      if (isEmptySearchQuery(parsed)) return []
       const index = await this.readIndex()
+      const categories = new Map<string, string>()
+      for (const category of Object.values(index.categories)) {
+        if (category.deletedAt === null) categories.set(category.id, category.name)
+      }
+
       const hits: SearchHit[] = []
       const collect = <T extends DocumentIndexEntry | JournalIndexEntry>(
         kind: RecordKind,
@@ -561,26 +604,144 @@ export class AtomicDocumentRepository {
       ): void => {
         for (const entry of Object.values(entries)) {
           if (entry.deletedAt !== null) continue
-          const matchedTitle = entry.title.toLocaleLowerCase('zh-CN').includes(needle)
-          const matchedTag = kind === 'document'
-            && (entry as DocumentIndexEntry).tags.some((tag) => tag.toLocaleLowerCase('zh-CN').includes(needle))
-          const snippet = matchedTitle || matchedTag ? null : searchSnippet(entry.searchText, needle)
-          if (!matchedTitle && !matchedTag && snippet === null) continue
+          const candidate: SearchCandidate = {
+            id: entry.id,
+            kind,
+            title: entry.title,
+            tags: kind === 'document' ? (entry as DocumentIndexEntry).tags : [],
+            categoryId: entry.categoryId,
+            favorite: kind === 'document' && (entry as DocumentIndexEntry).favorite,
+            updatedAt: entry.updatedAt,
+            searchText: entry.searchText,
+          }
+          const scored = scoreSearchCandidate(candidate, parsed, categories)
+          if (!scored) continue
           hits.push({
             id: entry.id,
             kind,
             title: entry.title,
-            snippet: snippet ?? (matchedTag ? entry.searchText.slice(0, 120) : ''),
-            matchedTitle: matchedTitle || matchedTag,
+            snippet: scored.snippet,
+            matchedTitle: scored.matchedTitle,
             updatedAt: entry.updatedAt,
+            score: scored.score,
+            match: scored.match,
+            highlights: scored.highlights,
           })
         }
       }
       collect('document', index.documents)
       collect('journal', index.journalEntries)
       return hits
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || b.updatedAt.localeCompare(a.updatedAt))
         .slice(0, Math.max(1, Math.min(200, limit)))
+    })
+  }
+
+  /* ------------------------------------------------------------- backlinks */
+
+  /**
+   * Records that point at `(kind, id)`.
+   *
+   * Written internal links come from the index; the journal↔document pair is
+   * reported as `promoted` so the panel can show why the two are related.
+   */
+  backlinks(kind: RecordKind, id: string): Promise<BacklinkHit[]> {
+    return this.enqueue(async () => {
+      const index = await this.readIndex()
+      const found = new Map<string, BacklinkHit>()
+      const add = (record: BacklinkHit): void => {
+        const key = `${record.kind}:${record.id}`
+        const existing = found.get(key)
+        // An explicit journal↔document pair is a stronger statement than a
+        // written mention, so it wins when both exist.
+        if (!existing || (record.relation === 'promoted' && existing.relation === 'mention')) {
+          found.set(key, record)
+        }
+      }
+
+      for (const entry of Object.values(index.documents)) {
+        if (entry.deletedAt !== null) continue
+        if (entry.links.includes(id)) {
+          add({ id: entry.id, kind: 'document', title: entry.title, updatedAt: entry.updatedAt, relation: 'mention' })
+        }
+        if (kind === 'journal' && entry.sourceJournalId === id) {
+          add({ id: entry.id, kind: 'document', title: entry.title, updatedAt: entry.updatedAt, relation: 'promoted' })
+        }
+      }
+      for (const entry of Object.values(index.journalEntries)) {
+        if (entry.deletedAt !== null) continue
+        if (entry.links.includes(id)) {
+          add({ id: entry.id, kind: 'journal', title: entry.title, updatedAt: entry.updatedAt, relation: 'mention' })
+        }
+        if (kind === 'document' && entry.documentId === id) {
+          add({ id: entry.id, kind: 'journal', title: entry.title, updatedAt: entry.updatedAt, relation: 'promoted' })
+        }
+      }
+      return [...found.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    })
+  }
+
+  /**
+   * Text for the embedding indexer.
+   *
+   * Reads only the index (metadata plus search text), so a full re-index never
+   * opens thousands of body files.
+   */
+  listSearchCorpus(): Promise<SearchCorpusEntry[]> {
+    return this.enqueue(async () => {
+      const index = await this.readIndex()
+      const corpus: SearchCorpusEntry[] = []
+      for (const entry of Object.values(index.documents)) {
+        if (entry.deletedAt !== null) continue
+        corpus.push({
+          id: entry.id,
+          kind: 'document',
+          title: entry.title,
+          tags: [...entry.tags],
+          categoryId: entry.categoryId,
+          updatedAt: entry.updatedAt,
+          searchText: entry.searchText,
+        })
+      }
+      for (const entry of Object.values(index.journalEntries)) {
+        if (entry.deletedAt !== null) continue
+        corpus.push({
+          id: entry.id,
+          kind: 'journal',
+          title: entry.title,
+          tags: [],
+          categoryId: entry.categoryId,
+          updatedAt: entry.updatedAt,
+          searchText: entry.searchText,
+        })
+      }
+      return corpus
+    })
+  }
+
+  /** Top-level blocks that can be referenced from another document. */
+  listBlocks(kind: RecordKind, id: string): Promise<DocumentBlockList | null> {
+    return this.enqueue(async () => {
+      const index = await this.readIndex()
+      const entry = kind === 'document' ? index.documents[id] : index.journalEntries[id]
+      if (!entry || entry.deletedAt !== null) return null
+      const body = await this.tryReadBody(kind, id)
+      if (!body) return { kind, id, title: entry.title, blocks: [] }
+      // Old records were backfilled during the v4 migration; this is a safety
+      // net for a body restored from an unrelated backup.
+      if (assignMissingBlockIds(body.content)) await this.writeBody(kind, body)
+      const blocks = body.content.content.flatMap((node) => {
+        const blockId = node.attrs?.[BLOCK_ID_ATTRIBUTE]
+        if (typeof blockId !== 'string' || !blockId) return []
+        const text = documentPlainText({ type: 'doc', content: [node] }).slice(0, 120)
+        return [{
+          blockId,
+          type: node.type,
+          ...(node.type === 'heading' ? { level: Number(node.attrs?.level ?? 1) } : {}),
+          text: text || `[${node.type}]`,
+        }]
+      })
+      return { kind, id, title: entry.title, blocks }
     })
   }
 
@@ -669,6 +830,113 @@ export class AtomicDocumentRepository {
 
       if (documents || categories || journals) await this.writeIndex(index)
       return { documents, categories, journals }
+    })
+  }
+
+  /* ------------------------------------------------------------------ sync */
+
+  /** Version/deletion metadata for one record, without opening its body. */
+  getSyncMeta(kind: RecordKind, id: string): Promise<SyncRecordMeta | null> {
+    return this.enqueue(async () => {
+      const index = await this.readIndex()
+      const entry = kind === 'document' ? index.documents[id] : index.journalEntries[id]
+      if (!entry) return null
+      return { version: entry.version, updatedAt: entry.updatedAt, deletedAt: entry.deletedAt }
+    })
+  }
+
+  /**
+   * Everything folder sync pushes: live bodies plus tombstones.
+   *
+   * Tombstones are metadata-only; the body of a trashed record is irrelevant
+   * to another device, which only needs to know the deletion happened.
+   */
+  exportSyncSnapshot(): Promise<{
+    documents: DocumentRecord[]
+    journals: JournalRecord[]
+    categories: CategoryRecord[]
+    tombstones: Array<{ kind: RecordKind; id: string; deletedAt: string; version: number }>
+  }> {
+    return this.enqueue(async () => {
+      const index = await this.readIndex()
+      const documents: DocumentRecord[] = []
+      const journals: JournalRecord[] = []
+      const tombstones: Array<{ kind: RecordKind; id: string; deletedAt: string; version: number }> = []
+      for (const entry of Object.values(index.documents)) {
+        if (entry.deletedAt !== null) {
+          tombstones.push({ kind: 'document', id: entry.id, deletedAt: entry.deletedAt, version: entry.version })
+          continue
+        }
+        const body = await this.tryReadBody('document', entry.id)
+        if (body) documents.push(body)
+      }
+      for (const entry of Object.values(index.journalEntries)) {
+        if (entry.deletedAt !== null) {
+          tombstones.push({ kind: 'journal', id: entry.id, deletedAt: entry.deletedAt, version: entry.version })
+          continue
+        }
+        const body = await this.tryReadBody('journal', entry.id)
+        if (body) journals.push(body)
+      }
+      return {
+        documents,
+        journals,
+        categories: Object.values(index.categories).filter((category) => category.deletedAt === null),
+        tombstones,
+      }
+    })
+  }
+
+  /**
+   * Writes a record received from another device.
+   *
+   * Versions are monotonic per library, not globally: the incoming record's
+   * `version` only orders edits, so the next local version is one above both
+   * sides. `updatedAt` keeps the edit time, which is what other peers compare.
+   */
+  applySyncedRecord(kind: RecordKind, record: DocumentRecord | JournalRecord): Promise<void> {
+    return this.enqueue(async () => {
+      assignMissingBlockIds(record.content)
+      const index = await this.readIndex()
+      const collection = kind === 'document' ? index.documents : index.journalEntries
+      const current = collection[record.id]
+      const next = {
+        ...record,
+        revision: Math.max(record.revision, current?.revision ?? 0) + 1,
+        version: Math.max(record.version, current?.version ?? 0) + 1,
+        deletedAt: null,
+      } as DocumentRecord | JournalRecord
+      await this.writeBody(kind, next)
+      collection[record.id] = toIndexEntry(next) as DocumentIndexEntry | JournalIndexEntry
+      await this.writeIndex(index)
+    })
+  }
+
+  /** Marks a record deleted because another device deleted it. */
+  applySyncedTombstone(kind: RecordKind, id: string, deletedAt: string): Promise<boolean> {
+    return this.enqueue(async () => {
+      const index = await this.readIndex()
+      const collection = kind === 'document' ? index.documents : index.journalEntries
+      const current = collection[id]
+      if (!current || current.deletedAt !== null) return false
+      // A local edit newer than the remote deletion is kept; the push side
+      // will send it back, which is how a device wins against a stale delete.
+      if (current.updatedAt > deletedAt) return false
+      collection[id] = {
+        ...current,
+        version: current.version + 1,
+        updatedAt: deletedAt,
+        deletedAt,
+      }
+      const body = await this.tryReadBody(kind, id)
+      if (body) {
+        body.version = collection[id]!.version
+        body.updatedAt = deletedAt
+        body.deletedAt = deletedAt
+        await this.writeBody(kind, body)
+      }
+      await this.writeIndex(index)
+      return true
     })
   }
 
@@ -781,10 +1049,18 @@ export class AtomicDocumentRepository {
       await this.backupLegacyFile(2)
       return this.writeMigratedBodies(migrated)
     }
-    if (parsed.schemaVersion !== 3) {
+    if (parsed.schemaVersion === 3) {
+      // v4 adds internal-link ids and stable block ids. The bodies are read once
+      // here so an existing library can be linked and block-referenced without
+      // being edited first.
+      const legacy = validateIndexFile(parsed)
+      await this.copyLegacyFile(3)
+      return this.upgradeV3Index(legacy)
+    }
+    if (parsed.schemaVersion !== 4) {
       throw new Error(`Unsupported shizhi database schema: ${String(parsed.schemaVersion)}`)
     }
-    return validateV3Index(parsed)
+    return validateIndexFile(parsed)
   }
 
   private async writeIndex(index: KnowledgeIndexFile): Promise<void> {
@@ -801,9 +1077,53 @@ export class AtomicDocumentRepository {
     }
   }
 
+  /**
+   * Keeps a copy of the v3 index before writing v4.
+   *
+   * A copy rather than a rename: if the v4 write fails, the original stays in
+   * place and the next launch can retry instead of finding no index at all.
+   */
+  private async copyLegacyFile(version: 3): Promise<void> {
+    try {
+      await copyFile(this.databasePath, `${this.databasePath}.v${version}.bak`)
+    } catch {
+      // The backup is a safety net, not a precondition for upgrading.
+    }
+  }
+
+  private async upgradeV3Index(legacy: KnowledgeIndexFile): Promise<KnowledgeIndexFile> {
+    const index = EMPTY_INDEX()
+    for (const [id, category] of Object.entries(legacy.categories)) index.categories[id] = category
+
+    for (const entry of Object.values(legacy.documents)) {
+      const body = await this.tryReadBody('document', entry.id)
+      if (!body) {
+        // The index outlived its body; keep the entry rather than deleting a
+        // record the user may still expect to see.
+        index.documents[entry.id] = { ...entry, links: [...entry.links] }
+        continue
+      }
+      if (assignMissingBlockIds(body.content)) await this.writeBody('document', body)
+      index.documents[entry.id] = toIndexEntry(body) as DocumentIndexEntry
+    }
+    for (const entry of Object.values(legacy.journalEntries)) {
+      const body = await this.tryReadBody('journal', entry.id)
+      if (!body) {
+        index.journalEntries[entry.id] = { ...entry, links: [...entry.links] }
+        continue
+      }
+      if (assignMissingBlockIds(body.content)) await this.writeBody('journal', body)
+      index.journalEntries[entry.id] = toIndexEntry(body) as JournalIndexEntry
+    }
+
+    await this.writeIndex(index)
+    return index
+  }
+
   private async writeMigratedBodies(database: KnowledgeDatabaseV2): Promise<KnowledgeIndexFile> {
     const index = EMPTY_INDEX()
     for (const record of Object.values(database.documents)) {
+      assignMissingBlockIds(record.content)
       await this.writeBody('document', record)
       index.documents[record.id] = toIndexEntry(record) as DocumentIndexEntry
     }
@@ -811,6 +1131,7 @@ export class AtomicDocumentRepository {
       index.categories[category.id] = category
     }
     for (const record of Object.values(database.journalEntries)) {
+      assignMissingBlockIds(record.content)
       await this.writeBody('journal', record)
       index.journalEntries[record.id] = toIndexEntry(record) as JournalIndexEntry
     }
@@ -836,11 +1157,12 @@ function toIndexEntry(record: DocumentRecord | JournalRecord): DocumentIndexEntr
     ...metadata,
     characters: countDocumentCharacters(content),
     searchText: documentPlainText(content),
+    links: extractWikiLinks(content),
   } as DocumentIndexEntry | JournalIndexEntry
 }
 
 function toSummary<T extends DocumentIndexEntry | JournalIndexEntry>(entry: T): DocumentSummary | JournalSummary {
-  const { searchText, ...rest } = entry
+  const { searchText, links, ...rest } = entry
   return { ...rest, excerpt: searchText.slice(0, 120) }
 }
 
@@ -885,11 +1207,15 @@ function expectDocumentRecord(value: unknown): DocumentRecord {
       ...(value.sourceJournalId === undefined || value.sourceJournalId === null
         ? {}
         : { sourceJournalId: value.sourceJournalId }),
+      ...(value.sourceUrl === undefined ? {} : { sourceUrl: value.sourceUrl }),
+      ...(value.vaultPath === undefined ? {} : { vaultPath: value.vaultPath }),
     })
     return {
       ...payload,
       content: payload.content,
       sourceJournalId: payload.sourceJournalId ?? null,
+      sourceUrl: payload.sourceUrl ?? null,
+      vaultPath: payload.vaultPath ?? null,
       createdAt: expectTimestamp(value.createdAt, 'document createdAt'),
       updatedAt: expectTimestamp(value.updatedAt, 'document updatedAt'),
       deletedAt: value.deletedAt === null || value.deletedAt === undefined
@@ -914,11 +1240,13 @@ function expectJournalRecord(value: unknown): JournalRecord {
       revision: value.revision,
       version: value.version,
       ...(value.documentId === undefined || value.documentId === null ? {} : { documentId: value.documentId }),
+      ...(value.vaultPath === undefined ? {} : { vaultPath: value.vaultPath }),
     })
     return {
       ...payload,
       content: payload.content,
       documentId: payload.documentId ?? null,
+      vaultPath: payload.vaultPath ?? null,
       createdAt: expectTimestamp(value.createdAt, 'journalEntry createdAt'),
       updatedAt: expectTimestamp(value.updatedAt, 'journalEntry updatedAt'),
       deletedAt: value.deletedAt === null || value.deletedAt === undefined
@@ -997,6 +1325,8 @@ function validatePersistedV1Document(value: unknown): DocumentRecord {
       ...payload,
       content: payload.content,
       sourceJournalId: payload.sourceJournalId ?? null,
+      sourceUrl: payload.sourceUrl ?? null,
+      vaultPath: payload.vaultPath ?? null,
       createdAt: expectTimestamp(value.createdAt, 'document createdAt'),
       updatedAt: expectTimestamp(value.updatedAt, 'document updatedAt'),
       deletedAt: value.deletedAt === null || value.deletedAt === undefined
@@ -1027,7 +1357,7 @@ function expectCategoryRecord(value: unknown): CategoryRecord {
   }
 }
 
-function validateV3Index(value: Record<string, unknown>): KnowledgeIndexFile {
+function validateIndexFile(value: Record<string, unknown>): KnowledgeIndexFile {
   if (!isRecord(value.documents)) throw new Error('Invalid document database: documents')
   if (!isRecord(value.categories)) throw new Error('Invalid document database: categories')
   if (!isRecord(value.journalEntries)) throw new Error('Invalid document database: journalEntries')
@@ -1056,8 +1386,17 @@ function expectIndexEntry(value: unknown, kind: RecordKind): DocumentIndexEntry 
   const characters = typeof value.characters === 'number' && Number.isFinite(value.characters)
     ? Math.max(0, Math.floor(value.characters))
     : searchText.replace(/\s/g, '').length
-  const metadata = { ...value, characters, searchText }
-  delete (metadata as Record<string, unknown>).content
+  const links = Array.isArray(value.links)
+    ? [...new Set(value.links.filter((link): link is string => typeof link === 'string' && link.length > 0))]
+    : []
+  const metadata: Record<string, unknown> = { ...value, characters, searchText, links }
+  if (metadata.sourceUrl !== undefined && metadata.sourceUrl !== null && typeof metadata.sourceUrl !== 'string') {
+    delete metadata.sourceUrl
+  }
+  if (metadata.vaultPath !== undefined && metadata.vaultPath !== null && typeof metadata.vaultPath !== 'string') {
+    delete metadata.vaultPath
+  }
+  delete metadata.content
   return metadata as unknown as DocumentIndexEntry & JournalIndexEntry
 }
 

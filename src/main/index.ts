@@ -1,18 +1,23 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, protocol, safeStorage, session, shell, Tray } from 'electron'
-import { IPC_CHANNELS } from '../shared/api.js'
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, Notification, protocol, safeStorage, session, shell, Tray } from 'electron'
+import { IPC_CHANNELS, type CaptureShortcutState } from '../shared/api.js'
+import type { SavedSearchView } from '../shared/document.js'
 import { localDayKey } from '../shared/settings.js'
 import { ActivityStore } from './activityStore.js'
 import { AiConfigStore } from './aiConfigStore.js'
 import { AttachmentStore } from './attachments.js'
 import { BackupService } from './backupService.js'
 import { AtomicDocumentRepository } from './documentRepository.js'
+import { EmbeddingIndexService } from './embeddings/indexer.js'
 import { registerIpcHandlers } from './ipc.js'
 import { JsonDocumentStore } from './jsonStore.js'
 import { setMainLocale, tm } from './locale.js'
+import { ReminderScheduler } from './reminderService.js'
 import { SettingsStore } from './settingsStore.js'
+import { SyncService } from './sync/syncService.js'
+import { VaultService } from './vault/vaultService.js'
 import { createWindowOptions, shouldDropApplicationMenu } from './windowConfig.js'
 
 protocol.registerSchemesAsPrivileged([
@@ -33,6 +38,11 @@ let activityStore: ActivityStore | null = null
 let repository: AtomicDocumentRepository | null = null
 let backupService: BackupService | null = null
 let backupTimer: ReturnType<typeof setInterval> | null = null
+let reminderScheduler: ReminderScheduler | null = null
+let captureState: CaptureShortcutState = { shortcut: '', registered: false }
+let syncService: SyncService | null = null
+let syncTimer: ReturnType<typeof setInterval> | null = null
+let embeddingRefresh: (() => void) | null = null
 
 const STARTED_SILENT = process.argv.includes('--silent')
 
@@ -155,6 +165,78 @@ function showWindow(): void {
   mainWindow.focus()
 }
 
+/** Opens the capture dialog, creating/showing the window first if needed. */
+function requestQuickCapture(): void {
+  showWindow()
+  mainWindow?.webContents.send(IPC_CHANNELS.appCaptureOpen)
+}
+
+/**
+ * Registers the user's global shortcut, replacing the previous one.
+ *
+ * `globalShortcut.register` returns false when another application owns the
+ * combination (and on Wayland); that is reported back to the settings page
+ * instead of silently leaving a shortcut that does nothing.
+ */
+function applyGlobalCapture(shortcut: string): void {
+  if (captureState.registered && captureState.shortcut) {
+    try {
+      globalShortcut.unregister(captureState.shortcut)
+    } catch {
+      // The registration is gone already; nothing to undo.
+    }
+  }
+  captureState = { shortcut: '', registered: false }
+  if (!shortcut) return
+  try {
+    const registered = globalShortcut.register(shortcut, requestQuickCapture)
+    captureState = { shortcut, registered }
+  } catch {
+    captureState = { shortcut, registered: false }
+  }
+}
+
+/**
+ * Runs folder sync shortly after launch and then on the configured interval.
+ *
+ * A failed pass is recorded in the sync state and retried next time; it must
+ * never surface as a dialog while the user is writing.
+ */
+function scheduleFolderSync(enabled: boolean, intervalMinutes: number): void {
+  if (syncTimer) {
+    clearInterval(syncTimer)
+    syncTimer = null
+  }
+  if (!enabled || !syncService) return
+  const run = (): void => {
+    void syncService?.run().then((result) => {
+      if (!result.applied && !result.conflicts && !result.deleted) return
+      embeddingRefresh?.()
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(IPC_CHANNELS.aiDocumentsChanged)
+      }
+    }).catch(() => undefined)
+  }
+  setTimeout(run, 15_000).unref?.()
+  syncTimer = setInterval(run, Math.max(5, intervalMinutes) * 60_000)
+  syncTimer.unref?.()
+}
+
+function applyReminder(settings: { reminderEnabled: boolean; reminderTime: string }): void {
+  reminderScheduler ??= new ReminderScheduler()
+  reminderScheduler.update(settings.reminderEnabled, settings.reminderTime, () => {
+    const notification = new Notification({
+      title: tm('reminderTitle'),
+      body: tm('reminderBody'),
+    })
+    notification.on('click', () => {
+      showWindow()
+      mainWindow?.webContents.send(IPC_CHANNELS.appNavigate, { page: 'journal', day: localDayKey(new Date()) })
+    })
+    notification.show()
+  })
+}
+
 function createTray(): void {
   if (tray) return
   tray = new Tray(createTrayIcon())
@@ -167,6 +249,7 @@ function rebuildTrayMenu(): void {
   if (!tray) return
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: tm('trayShow'), click: () => showWindow() },
+    { label: tm('trayCapture'), click: () => requestQuickCapture() },
     { label: tm('traySettings'), click: () => { showWindow(); mainWindow?.webContents.send(IPC_CHANNELS.appNavigate, 'settings') } },
     { type: 'separator' },
     { label: tm('trayQuit'), click: () => { quitting = true; app.quit() } },
@@ -302,6 +385,34 @@ function registerApplicationServices(): void {
   })
   const aiConversations = new JsonDocumentStore<unknown>(userDataPath, 'shizhi-ai-conversations.json', () => [])
   const journalTemplates = new JsonDocumentStore<unknown>(userDataPath, 'shizhi-journal-templates.json', () => [])
+  const savedSearches = new JsonDocumentStore<SavedSearchView[]>(userDataPath, 'shizhi-saved-searches.json', () => [])
+  const embeddingIndex = new EmbeddingIndexService(
+    join(userDataPath, 'shizhi-embeddings'),
+    documentRepository,
+  )
+  const vault = new VaultService({ repository: documentRepository, attachments })
+  syncService = new SyncService({
+    userDataDir: userDataPath,
+    repository: documentRepository,
+    attachments,
+    getSettings: () => settingsStore!.get(),
+  })
+  // Saving does not embed inline: a short debounce coalesces an autosave burst
+  // and keeps the network call off the save path.
+  let embeddingTimer: ReturnType<typeof setTimeout> | null = null
+  const scheduleEmbeddingRefresh = (delay = 5_000): void => {
+    if (embeddingTimer) clearTimeout(embeddingTimer)
+    embeddingTimer = setTimeout(() => {
+      embeddingTimer = null
+      void aiConfigStore.get()
+        .then((config) => embeddingIndex.ensureIndex(config))
+        .catch(() => undefined)
+    }, delay)
+    embeddingTimer.unref?.()
+  }
+  embeddingRefresh = scheduleEmbeddingRefresh
+  // Give the window time to paint before a background embedding pass starts.
+  scheduleEmbeddingRefresh(15_000)
   protocol.handle('shizhi-attachment', async (request) => {
     const resolved = attachments.resolveUrl(request.url)
     if (!resolved) return new Response('Not found', { status: 404 })
@@ -325,6 +436,12 @@ function registerApplicationServices(): void {
     backup: backupService,
     aiConversations,
     journalTemplates,
+    savedSearches,
+    embeddings: embeddingIndex,
+    vault,
+    sync: syncService,
+    onKnowledgeChanged: () => scheduleEmbeddingRefresh(),
+    getCaptureState: () => captureState,
     setHasUnsavedChanges(value) {
       hasUnsavedChanges = value
       if (!value) {
@@ -350,6 +467,20 @@ function registerApplicationServices(): void {
           scheduleAutomaticBackup(current.autoBackup, current.backupIntervalDays)
         }).catch(() => undefined)
       }
+      if (
+        patch.captureShortcut !== undefined
+        || patch.reminderEnabled !== undefined
+        || patch.reminderTime !== undefined
+        || patch.syncEnabled !== undefined
+        || patch.syncFolder !== undefined
+        || patch.syncIntervalMinutes !== undefined
+      ) {
+        void settingsStore?.get().then((current) => {
+          applyGlobalCapture(current.captureShortcut)
+          applyReminder(current)
+          scheduleFolderSync(current.syncEnabled && Boolean(current.syncFolder), current.syncIntervalMinutes)
+        }).catch(() => undefined)
+      }
     },
   })
 }
@@ -370,6 +501,9 @@ async function applyStartupSettings(): Promise<void> {
     })
   }
   if (settings.closeToTray || settings.minimizeToTray) createTray()
+  applyGlobalCapture(settings.captureShortcut)
+  applyReminder(settings)
+  scheduleFolderSync(settings.syncEnabled && Boolean(settings.syncFolder), settings.syncIntervalMinutes)
   if (settings.autoCheckUpdates && settings.updateFeedUrl) {
     // Fire and forget: a failed check must never block startup.
     void import('./updateService.js').then(({ checkForUpdates }) =>
@@ -417,6 +551,8 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   app.whenReady().then(async () => {
+    // Windows toast notifications need an AppUserModelId matching the installer.
+    if (process.platform === 'win32') app.setAppUserModelId('com.knowgather.shizhi')
     installContentSecurityPolicy()
     await createWindow()
     await applyStartupSettings()
@@ -432,6 +568,12 @@ if (!app.requestSingleInstanceLock()) {
 
 app.on('before-quit', () => {
   quitting = true
+})
+
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll()
+  reminderScheduler?.dispose()
+  if (syncTimer) clearInterval(syncTimer)
 })
 
 /**

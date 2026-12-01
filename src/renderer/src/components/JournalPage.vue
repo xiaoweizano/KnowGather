@@ -5,6 +5,8 @@ import ActivityHeatmap from './ActivityHeatmap.vue'
 import EditorPane from './EditorPane.vue'
 import PromoteJournalDialog from './PromoteJournalDialog.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
+import ReviewDialog from './ReviewDialog.vue'
+import { buildJournalReview, type ReviewPeriod } from '../app/journalReview'
 import { useDocumentStore } from '../stores/document'
 import { useJournalTemplateStore } from '../stores/journalTemplates'
 import { useI18n } from '../i18n/useI18n'
@@ -19,6 +21,8 @@ const emit = defineEmits<{
   openDay: [dayKey: string]
   /** The library view should open this document after a sync. */
   openDocument: [id: string]
+  /** Open a record and scroll to one of its blocks. */
+  openBlock: [docId: string, blockId: string]
   /** Opens the import dialog; imported history lands in the journal. */
   importHistory: []
 }>()
@@ -33,6 +37,8 @@ const actionError = ref<string | null>(null)
 const titleDraft = ref('')
 const toast = ref('')
 const templateMenuOpen = ref(false)
+const reviewOpen = ref(false)
+const reviewBusy = ref(false)
 const promoteOpen = ref(false)
 const promoting = ref(false)
 const pendingDelete = ref<string | null>(null)
@@ -167,6 +173,35 @@ async function openSyncedDocument(): Promise<void> {
   if (document) emit('openDocument', document.id)
 }
 
+/** A wiki link or backlink inside the entry asks to open another record. */
+async function handleOpenRecord(kind: 'document' | 'journal', id: string): Promise<void> {
+  if (kind === 'document') {
+    emit('openDocument', id)
+    return
+  }
+  await documentStore.saveJournalNow()
+  await documentStore.selectJournal(id)
+}
+
+async function createReview(period: ReviewPeriod): Promise<void> {
+  if (reviewBusy.value) return
+  reviewBusy.value = true
+  actionError.value = null
+  try {
+    const categoryNames = new Map(documentStore.categories.map((category) => [category.id, category.name]))
+    const review = buildJournalReview(documentStore.journals, period, { categoryNames })
+    const created = await documentStore.createJournal({ title: review.title, content: review.content })
+    if (!created) {
+      actionError.value = documentStore.error ?? t('journal.review.failed')
+      return
+    }
+    reviewOpen.value = false
+    await documentStore.selectJournal(created.id)
+  } finally {
+    reviewBusy.value = false
+  }
+}
+
 async function promote(options: { title: string; categoryId: string | null }): Promise<void> {
   const journal = currentJournal.value
   if (!journal || promoting.value) return
@@ -256,6 +291,9 @@ onBeforeUnmount(() => {
           <p>{{ t('journal.subtitle') }}</p>
         </div>
         <div class="journal-header-actions">
+          <button type="button" class="journal-today" :title="t('journal.review.open')" @click="reviewOpen = true">
+            <AppIcon name="sparkles" :size="14" /> {{ t('journal.review.open') }}
+          </button>
           <button type="button" class="journal-today" :title="t('journal.importHistory')" @click="emit('importHistory')">
             <AppIcon name="attachment" :size="14" /> {{ t('journal.importHistory') }}
           </button>
@@ -353,6 +391,13 @@ onBeforeUnmount(() => {
         @close="pendingDelete = null"
         @confirm="confirmDelete"
       />
+
+      <ReviewDialog
+        :open="reviewOpen"
+        :busy="reviewBusy"
+        @choose="createReview"
+        @close="reviewOpen = false"
+      />
     </template>
 
     <template v-else>
@@ -400,8 +445,11 @@ onBeforeUnmount(() => {
         :key="currentJournal.id"
         :content="currentJournal.content"
         :document-id="currentJournal.id"
+        record-kind="journal"
         @change="handleContent"
         @notify="showToast"
+        @open-record="handleOpenRecord"
+        @open-block="(docId, blockId) => emit('openBlock', docId, blockId)"
       />
 
       <PromoteJournalDialog

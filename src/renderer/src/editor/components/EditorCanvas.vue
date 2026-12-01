@@ -24,6 +24,8 @@ const emit = defineEmits<{
   requestFiles: [files: File[]]
   notify: [message: string]
   settingsChange: [settings: { foldHeadings: boolean; lineNumbers: boolean }]
+  openRecord: [kind: 'document' | 'journal', id: string]
+  openBlock: [docId: string, blockId: string]
 }>()
 
 const ui = useUiStore()
@@ -87,6 +89,8 @@ defineExpose({
         @insert-table="emit('insertTable')"
         @request-files="emit('requestFiles', $event)"
         @settings-change="emit('settingsChange', $event)"
+        @open-record="(kind, id) => emit('openRecord', kind, id)"
+        @open-block="(docId, blockId) => emit('openBlock', docId, blockId)"
       />
       <TemplateStart
         v-if="editor"

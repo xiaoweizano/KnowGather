@@ -22,6 +22,11 @@ export interface AiProviderConfig {
   /** Optional: local endpoints (Ollama, LM Studio) usually need no key. */
   apiKey: string
   model: string
+  /**
+   * Model used for semantic search indexing and queries. Empty disables the
+   * local embedding index; only OpenAI-compatible providers expose the endpoint.
+   */
+  embeddingModel: string
   temperature: number
   maxTokens: number
   systemPrompt: string
@@ -149,6 +154,7 @@ export const DEFAULT_AI_CONFIG: AiProviderConfig = {
   baseUrl: '',
   apiKey: '',
   model: '',
+  embeddingModel: '',
   temperature: 0.7,
   maxTokens: 2048,
   systemPrompt: '',
@@ -158,6 +164,7 @@ export const DEFAULT_AI_CONFIG_VIEW: AiConfigView = {
   protocol: 'openai',
   baseUrl: '',
   model: '',
+  embeddingModel: '',
   temperature: 0.7,
   maxTokens: 2048,
   systemPrompt: '',
@@ -167,6 +174,7 @@ export const DEFAULT_AI_CONFIG_VIEW: AiConfigView = {
 export const MAX_AI_BASE_URL_LENGTH = 2048
 export const MAX_AI_API_KEY_LENGTH = 512
 export const MAX_AI_MODEL_LENGTH = 200
+export const MAX_AI_EMBEDDING_MODEL_LENGTH = 200
 export const MAX_AI_SYSTEM_PROMPT_LENGTH = 8000
 export const MAX_AI_MESSAGES = 100
 export const MAX_AI_MESSAGE_LENGTH = 200_000
@@ -217,6 +225,7 @@ export function normalizeAiConfig(input: unknown): AiProviderConfig {
     baseUrl: cleanText(candidate.baseUrl, MAX_AI_BASE_URL_LENGTH).replace(/\/+$/, ''),
     apiKey: cleanText(candidate.apiKey, MAX_AI_API_KEY_LENGTH),
     model: cleanText(candidate.model, MAX_AI_MODEL_LENGTH),
+    embeddingModel: cleanText(candidate.embeddingModel, MAX_AI_EMBEDDING_MODEL_LENGTH),
     temperature: clampNumber(candidate.temperature, 0, 2, DEFAULT_AI_CONFIG.temperature),
     maxTokens: Math.round(clampNumber(candidate.maxTokens, 1, 32_000, DEFAULT_AI_CONFIG.maxTokens)),
     systemPrompt: cleanText(candidate.systemPrompt, MAX_AI_SYSTEM_PROMPT_LENGTH),
@@ -228,6 +237,7 @@ export function toAiConfigView(config: AiProviderConfig): AiConfigView {
     protocol: config.protocol,
     baseUrl: config.baseUrl,
     model: config.model,
+    embeddingModel: config.embeddingModel,
     temperature: config.temperature,
     maxTokens: config.maxTokens,
     systemPrompt: config.systemPrompt,
@@ -239,7 +249,7 @@ export function toAiConfigView(config: AiProviderConfig): AiConfigView {
 export function applyAiConfigPatch(current: AiProviderConfig, patch: unknown): AiProviderConfig {
   if (!isRecord(patch)) throw new TypeError('Invalid AI configuration patch')
   const merged: Record<string, unknown> = { ...current }
-  for (const key of ['protocol', 'baseUrl', 'model', 'temperature', 'maxTokens', 'systemPrompt'] as const) {
+  for (const key of ['protocol', 'baseUrl', 'model', 'embeddingModel', 'temperature', 'maxTokens', 'systemPrompt'] as const) {
     if (key in patch) merged[key] = patch[key]
   }
   if ('apiKey' in patch && patch.apiKey !== undefined) {
@@ -256,6 +266,9 @@ export function validateAiConfig(value: unknown): AiProviderConfig {
   if ('baseUrl' in value && typeof value.baseUrl !== 'string') throw new TypeError('Invalid AI base URL')
   if ('apiKey' in value && typeof value.apiKey !== 'string') throw new TypeError('Invalid AI API key')
   if ('model' in value && typeof value.model !== 'string') throw new TypeError('Invalid AI model')
+  if ('embeddingModel' in value && typeof value.embeddingModel !== 'string') {
+    throw new TypeError('Invalid AI embedding model')
+  }
   if ('temperature' in value && (typeof value.temperature !== 'number' || !Number.isFinite(value.temperature))) {
     throw new TypeError('Invalid AI temperature')
   }
@@ -383,6 +396,74 @@ export function resolveChatEndpoint(config: Pick<AiProviderConfig, 'protocol' | 
 /** True when the assistant has enough to send a request. */
 export function isAiConfigured(config: AiProviderConfig): boolean {
   return resolveChatEndpoint(config).length > 0 && config.model.trim().length > 0
+}
+
+/**
+ * Resolves the embeddings endpoint for OpenAI-compatible providers.
+ *
+ * Anthropic has no embeddings endpoint, so the semantic index stays off there
+ * and keyword search remains the only mode. The path derivation mirrors the
+ * chat endpoint: a base URL gets `/v1/embeddings`, a versioned base gets
+ * `/embeddings`, and a URL already naming the endpoint is used verbatim.
+ */
+export function resolveEmbeddingEndpoint(config: Pick<AiProviderConfig, 'protocol' | 'baseUrl'>): string {
+  if (config.protocol !== 'openai') return ''
+  const base = typeof config.baseUrl === 'string' ? config.baseUrl.trim() : ''
+  if (!base || !/^https?:\/\//i.test(base)) return ''
+  let url: URL
+  try {
+    url = new URL(base)
+  } catch {
+    return ''
+  }
+  const pathname = url.pathname.replace(/\/+$/, '')
+  if (/\/embeddings$/i.test(pathname)) return url.toString().replace(/\/+$/, '')
+  const next = new URL(url.toString())
+  if (/\/v\d+[a-z0-9.-]*$/i.test(pathname)) next.pathname = `${pathname}/embeddings`
+  else next.pathname = `${pathname}/v1/embeddings`
+  return next.toString()
+}
+
+export function isEmbeddingConfigured(config: AiProviderConfig): boolean {
+  return resolveEmbeddingEndpoint(config).length > 0 && config.embeddingModel.trim().length > 0
+}
+
+export interface EmbeddingStatus {
+  enabled: boolean
+  model: string
+  /** Records with a vector for the current model. */
+  indexed: number
+  /** Live records eligible for indexing. */
+  total: number
+  /** Records still missing a current vector. */
+  pending: number
+  lastError: string | null
+}
+
+export interface EmbeddingWireRequest {
+  url: string
+  headers: Record<string, string>
+  body: Record<string, unknown>
+}
+
+/** One batch request; callers cap the batch and each input's length. */
+export function buildEmbeddingRequest(
+  config: AiProviderConfig,
+  inputs: readonly string[],
+): EmbeddingWireRequest {
+  const url = resolveEmbeddingEndpoint(config)
+  const model = config.embeddingModel.trim()
+  if (!url) throw new TypeError('Embedding endpoint is not configured')
+  if (!model) throw new TypeError('Embedding model is not configured')
+  if (!inputs.length) throw new TypeError('Embedding input must not be empty')
+  return {
+    url,
+    headers: {
+      'content-type': 'application/json',
+      ...(config.apiKey ? { authorization: `Bearer ${config.apiKey}` } : {}),
+    },
+    body: { model, input: [...inputs] },
+  }
 }
 
 export interface AiWireRequest {

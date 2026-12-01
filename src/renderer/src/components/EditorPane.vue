@@ -7,17 +7,20 @@ import EditorCanvas from '../editor/components/EditorCanvas.vue'
 import OutlinePanel from '../editor/components/OutlinePanel.vue'
 import FindBar from '../editor/components/FindBar.vue'
 import EditorStatusBar from './EditorStatusBar.vue'
+import BacklinksPanel from './BacklinksPanel.vue'
 import { getShizhiApi } from '../services/api'
 import { useUiStore } from '../stores/ui'
 import { useI18n } from '../i18n/useI18n'
-import type { AttachmentReference } from '../../../shared/document'
+import type { AttachmentReference, RecordKind } from '../../../shared/document'
 
 const props = withDefaults(defineProps<{
   content: TiptapDocument
   documentId: string
+  recordKind?: RecordKind
   showStatusBar?: boolean
   showToolbar?: boolean
 }>(), {
+  recordKind: 'document',
   showStatusBar: true,
   showToolbar: true,
 })
@@ -28,6 +31,8 @@ const emit = defineEmits<{
   selectionChange: [hasSelection: boolean]
   notify: [message: string]
   settingsChange: [settings: { foldHeadings: boolean; lineNumbers: boolean }]
+  openRecord: [kind: RecordKind, id: string]
+  openBlock: [docId: string, blockId: string]
 }>()
 
 const ui = useUiStore()
@@ -213,6 +218,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', handleFindShortcut
           @request-files="insertFiles"
           @notify="emit('notify', $event)"
           @settings-change="handleSettingsChange"
+          @open-record="(kind, id) => emit('openRecord', kind, id)"
+          @open-block="(docId, blockId) => emit('openBlock', docId, blockId)"
         />
         <FindBar
           v-if="findOpen"
@@ -227,6 +234,12 @@ onBeforeUnmount(() => document.removeEventListener('keydown', handleFindShortcut
         @close="ui.setOutlineVisible(false)"
       />
     </div>
+
+    <BacklinksPanel
+      :kind="props.recordKind"
+      :record-id="props.documentId"
+      @open="(kind, id) => emit('openRecord', kind, id)"
+    />
 
     <EditorStatusBar v-if="props.showStatusBar" @find="findOpen = true" />
   </div>

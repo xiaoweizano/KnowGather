@@ -23,14 +23,19 @@ import { getShizhiApi } from '../services/api'
 import { AutoSaveController, type AutoSaveState } from '../services/autosave'
 import { dataUrlToBytes, htmlToDocument, isDocumentEmpty } from '../services/importService'
 import { journalForDay, journalTitleForDate } from '../app/journalView'
+import { todayDayKey } from '../app/knowledgeNavigation'
 import { translate } from '../i18n'
 
 export interface CreateDocumentInput {
   title?: string
   categoryId?: string | null
   content?: TiptapDocument
+  tags?: string[]
+  favorite?: boolean
   /** Set when the document is a copy of a journal entry. */
   sourceJournalId?: string | null
+  /** Original page, for clipped documents. */
+  sourceUrl?: string | null
 }
 
 export interface CreateJournalInput {
@@ -271,7 +276,10 @@ export const useDocumentStore = defineStore('document', () => {
       title: input.title?.trim() || '无标题文档',
       categoryId: input.categoryId ?? null,
       content: input.content ?? EMPTY_DOCUMENT,
+      tags: input.tags,
+      favorite: input.favorite,
       sourceJournalId: input.sourceJournalId ?? null,
+      sourceUrl: input.sourceUrl ?? null,
     })
     try {
       const receipt = await api.documents.save(toSavePayload(record))
@@ -679,6 +687,38 @@ export const useDocumentStore = defineStore('document', () => {
     const created = await createJournal({ createdDate: dayKey, title: journalTitleForDate(dayKey) })
     if (!created) return false
     return selectJournal(created.id)
+  }
+
+  /**
+   * Appends a captured note to today's entry, creating it when the day is
+   * still empty. Used by the global quick-capture dialog.
+   */
+  async function appendToTodayJournal(text: string): Promise<boolean> {
+    const opened = await openJournalForDay(todayDayKey(), { create: true })
+    const journal = currentJournal.value
+    if (!opened || !journal) return false
+    const content = cloneDocumentJson(journal.content)
+    content.content.push({
+      type: 'paragraph',
+      content: text.trim() ? [{ type: 'text', text: text.trim() }] : [],
+    })
+    updateContent(content)
+    return saveJournalNow()
+  }
+
+  /** Quick capture → a standalone document with the given title and text. */
+  async function createDocumentWithText(title: string, text: string): Promise<boolean> {
+    const created = await createDocument()
+    if (!created) return false
+    updateTitle(title.trim() || '无标题文档')
+    updateContent({
+      type: 'doc',
+      content: [{
+        type: 'paragraph',
+        content: text.trim() ? [{ type: 'text', text: text.trim() }] : [],
+      }],
+    })
+    return saveNow()
   }
 
   async function selectJournal(id: string): Promise<boolean> {
@@ -1154,6 +1194,8 @@ export const useDocumentStore = defineStore('document', () => {
     createJournal,
     selectJournal,
     openJournalForDay,
+    appendToTodayJournal,
+    createDocumentWithText,
     closeJournal,
     deleteJournal,
     promoteJournalToDocument,

@@ -30,6 +30,10 @@ export interface DocumentRecord {
   deletedAt: string | null
   /** Journal this document was promoted from, if any. Absent on old records. */
   sourceJournalId?: string | null
+  /** Original page for a clipped link, when this document came from one. */
+  sourceUrl?: string | null
+  /** Relative path inside the user's Markdown vault, once exported there. */
+  vaultPath?: string | null
 }
 
 /**
@@ -61,6 +65,8 @@ export interface DocumentSavePayload {
    */
   createdAt?: string
   sourceJournalId?: string | null
+  sourceUrl?: string | null
+  vaultPath?: string | null
 }
 
 export interface CategoryRecord {
@@ -94,6 +100,8 @@ export interface JournalRecord {
   deletedAt: string | null
   /** Library document this journal was synced to, if any. Absent on old records. */
   documentId?: string | null
+  /** Relative path inside the user's Markdown vault, once exported there. */
+  vaultPath?: string | null
 }
 
 /** A journal entry without its body; see `DocumentSummary`. */
@@ -122,6 +130,77 @@ export interface SearchHit {
   snippet: string
   matchedTitle: boolean
   updatedAt: string
+  /** Relevance; higher first. Absent on hits from older renderers. */
+  score?: number
+  /** Where the query hit, so the list can label the result. */
+  match?: 'title' | 'tag' | 'body' | 'filter'
+  /** Match ranges relative to `snippet`, for safe highlighting. */
+  highlights?: Array<{ start: number; end: number }>
+}
+
+/** One record that links to the open one. */
+export interface BacklinkHit {
+  id: string
+  kind: RecordKind
+  title: string
+  updatedAt: string
+  /** `mention` is a written internal link; `promoted` is the journal↔document pair. */
+  relation: 'mention' | 'promoted'
+}
+
+/** A named search shown under the sidebar search box. */
+export interface SavedSearchView {
+  id: string
+  name: string
+  query: string
+  createdAt: string
+}
+
+/** Index text for one record, used to build or refresh embedding vectors. */
+export interface SearchCorpusEntry {
+  id: string
+  kind: RecordKind
+  title: string
+  tags: string[]
+  categoryId: string | null
+  updatedAt: string
+  searchText: string
+}
+
+/** One semantic search result, already ranked by cosine similarity. */
+export interface SemanticHit {
+  id: string
+  kind: RecordKind
+  title: string
+  snippet: string
+  /** Cosine similarity, 0..1 for normalized vectors. */
+  score: number
+  updatedAt: string
+}
+
+/** One referenceable top-level block. */
+export interface DocumentBlockSummary {
+  blockId: string
+  type: string
+  /** Heading level, when the block is a heading. */
+  level?: number
+  /** Plain text, trimmed and shortened for a picker. */
+  text: string
+}
+
+/** Blocks of one record, for the block-reference picker. */
+export interface DocumentBlockList {
+  kind: RecordKind
+  id: string
+  title: string
+  blocks: DocumentBlockSummary[]
+}
+
+/** Minimal metadata the folder-sync merge needs for one record. */
+export interface SyncRecordMeta {
+  version: number
+  updatedAt: string
+  deletedAt: string | null
 }
 
 export interface JournalSavePayload {
@@ -137,6 +216,7 @@ export interface JournalSavePayload {
    */
   createdAt?: string
   documentId?: string | null
+  vaultPath?: string | null
 }
 
 export interface SaveReceipt {
@@ -181,6 +261,8 @@ export function createDocumentRecord(input: {
   favorite?: boolean
   now?: string
   sourceJournalId?: string | null
+  sourceUrl?: string | null
+  vaultPath?: string | null
 }): DocumentRecord {
   const now = input.now ?? new Date().toISOString()
   return {
@@ -196,6 +278,8 @@ export function createDocumentRecord(input: {
     updatedAt: now,
     deletedAt: null,
     sourceJournalId: input.sourceJournalId ?? null,
+    sourceUrl: input.sourceUrl ?? null,
+    vaultPath: input.vaultPath ?? null,
   }
 }
 

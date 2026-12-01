@@ -1,6 +1,7 @@
 import type { ToolContext, ToolRegistry } from './registry.js'
 import { createToolRegistry, type AiTool } from './registry.js'
 import { knowledgeTools } from './knowledge.js'
+import { semanticSearchTool } from './semantic.js'
 import { shellTools } from './shell.js'
 import { webTools } from './web.js'
 import { workspaceTools } from './workspace.js'
@@ -13,12 +14,13 @@ import { workspaceTools } from './workspace.js'
  * are unavailable.
  */
 export function buildToolRegistry(): ToolRegistry {
-  const gated = (tool: AiTool): AiTool & { available: (context: Pick<ToolContext, 'workspaceRoot'>) => boolean } => ({
+  const gated = (tool: AiTool): AiTool & { available: (context: Pick<ToolContext, 'workspaceRoot' | 'semantic'>) => boolean } => ({
     ...tool,
     available: (context) => context.workspaceRoot.length > 0,
   })
   return createToolRegistry([
     ...knowledgeTools,
+    { ...semanticSearchTool, available: (context) => Boolean(context.semantic) },
     ...webTools(),
     ...workspaceTools().map(gated),
     ...shellTools().map(gated),

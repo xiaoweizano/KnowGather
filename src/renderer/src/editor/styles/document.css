@@ -716,3 +716,53 @@
     grid-auto-columns: auto;
   }
 }
+
+/* --- internal links and block references -------------------------------- */
+.shizhi-editor .shizhi-wikilink,
+.shizhi-editor .shizhi-block-ref {
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--accent-faint);
+  color: var(--accent-strong);
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.shizhi-editor .shizhi-wikilink:hover,
+.shizhi-editor .shizhi-block-ref:hover {
+  background: var(--accent-soft);
+}
+
+.shizhi-editor .shizhi-block-embed {
+  margin: 1em 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  background: var(--panel-muted);
+  color: var(--text-secondary);
+}
+
+.shizhi-editor .shizhi-block-embed p {
+  margin: 0;
+}
+
+.shizhi-drag-handle {
+  position: fixed;
+  z-index: 80;
+  width: 18px;
+  height: 22px;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--text-tertiary);
+  cursor: grab;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.shizhi-drag-handle:hover {
+  background: var(--accent-faint);
+  color: var(--accent-strong);
+}
+
+.shizhi-drag-handle svg {
+  fill: currentColor;
+}

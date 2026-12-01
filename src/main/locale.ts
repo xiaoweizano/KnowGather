@@ -22,9 +22,14 @@ interface MainMessages {
   dialogSaveExport: string
   filterJson: string
   dialogChooseWorkspace: string
+  dialogChooseVault: string
+  dialogChooseSyncFolder: string
   trayShow: string
+  trayCapture: string
   traySettings: string
   trayQuit: string
+  reminderTitle: string
+  reminderBody: string
   errorAttachmentUnavailable: string
   errorInvalidImportMode: string
   errorInvalidImagePayload: string
@@ -56,9 +61,14 @@ const zh: MainMessages = {
   dialogSaveExport: '导出全部数据',
   filterJson: 'JSON 文件',
   dialogChooseWorkspace: '选择工作区目录',
+  dialogChooseVault: '选择 Markdown 文件夹',
+  dialogChooseSyncFolder: '选择同步文件夹',
   trayShow: '显示主窗口',
+  trayCapture: '快速捕获',
   traySettings: '打开设置',
   trayQuit: '退出拾知',
+  reminderTitle: '该记录今天了',
+  reminderBody: '花几分钟写下今天发生的事。',
   errorAttachmentUnavailable: '附件存储不可用',
   errorInvalidImportMode: '导入模式无效',
   errorInvalidImagePayload: '图片载荷无效',
@@ -90,9 +100,14 @@ const en: MainMessages = {
   dialogSaveExport: 'Export all data',
   filterJson: 'JSON file',
   dialogChooseWorkspace: 'Choose workspace folder',
+  dialogChooseVault: 'Choose a Markdown folder',
+  dialogChooseSyncFolder: 'Choose a sync folder',
   trayShow: 'Show main window',
+  trayCapture: 'Quick capture',
   traySettings: 'Open settings',
   trayQuit: 'Quit Shizhi',
+  reminderTitle: 'Time to write today',
+  reminderBody: 'A few minutes is enough to capture the day.',
   errorAttachmentUnavailable: 'Attachment storage is unavailable',
   errorInvalidImportMode: 'Invalid import mode',
   errorInvalidImagePayload: 'Invalid image payload',

@@ -38,6 +38,27 @@ export interface AppSettings {
   autoBackup: boolean
   /** Days between automatic snapshots (and how many are kept). */
   backupIntervalDays: number
+  /** Accelerator that opens the quick-capture dialog; '' disables it. */
+  captureShortcut: string
+  /** Where quick capture lands by default. */
+  captureTarget: 'today-journal' | 'new-document'
+  /** Daily writing reminder. */
+  reminderEnabled: boolean
+  /** Local `HH:mm`, 24-hour. */
+  reminderTime: string
+  /** Daily writing goals; 0 disables a goal. */
+  goalDailyChars: number
+  goalDailyEntries: number
+  goalStreak: number
+  /** Markdown vault directory; '' disables vault export/import. */
+  vaultFolder: string
+  /** Folder-sync through a directory the user already syncs elsewhere. */
+  syncEnabled: boolean
+  syncFolder: string
+  /** Minutes between automatic syncs (5–1440). */
+  syncIntervalMinutes: number
+  /** Label shown on the other device; '' falls back to the host name. */
+  deviceName: string
 }
 
 export type AppSettingsPatch = Partial<AppSettings>
@@ -57,7 +78,28 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   commandTimeoutMs: DEFAULT_COMMAND_TIMEOUT_MS,
   autoBackup: true,
   backupIntervalDays: 1,
+  captureShortcut: 'CommandOrControl+Shift+Space',
+  captureTarget: 'today-journal',
+  reminderEnabled: false,
+  reminderTime: '20:30',
+  goalDailyChars: 0,
+  goalDailyEntries: 0,
+  goalStreak: 0,
+  vaultFolder: '',
+  syncEnabled: false,
+  syncFolder: '',
+  syncIntervalMinutes: 15,
+  deviceName: '',
 }
+
+export const MAX_CAPTURE_SHORTCUT_LENGTH = 64
+export const MIN_SYNC_INTERVAL_MINUTES = 5
+export const MAX_SYNC_INTERVAL_MINUTES = 1440
+export const MAX_DEVICE_NAME_LENGTH = 80
+export const DEFAULT_REMINDER_TIME = '20:30'
+export const MAX_GOAL_DAILY_CHARS = 1_000_000
+export const MAX_GOAL_DAILY_ENTRIES = 1000
+export const MAX_GOAL_STREAK = 3650
 
 export const MIN_BACKUP_INTERVAL_DAYS = 1
 export const MAX_BACKUP_INTERVAL_DAYS = 30
@@ -118,6 +160,18 @@ export interface UpdateCheckResult {
   message?: string
 }
 
+export interface UpdateDownloadResult {
+  saved: boolean
+  path?: string
+  message?: string
+}
+
+export interface UpdateProgress {
+  received: number
+  /** Content-Length when the server sent one. */
+  total: number | null
+}
+
 export const MAX_UPDATE_FEED_LENGTH = 2048
 export const MAX_WORKSPACE_ROOT_LENGTH = 1024
 
@@ -145,6 +199,27 @@ export function normalizeAppSettings(input: unknown): AppSettings {
       MAX_BACKUP_INTERVAL_DAYS,
       DEFAULT_APP_SETTINGS.backupIntervalDays,
     )),
+    captureShortcut: candidate.captureShortcut === undefined
+      ? DEFAULT_APP_SETTINGS.captureShortcut
+      : normalizeCaptureShortcut(candidate.captureShortcut),
+    captureTarget: candidate.captureTarget === 'new-document' ? 'new-document' : 'today-journal',
+    reminderEnabled: candidate.reminderEnabled === true,
+    reminderTime: normalizeReminderTime(candidate.reminderTime),
+    goalDailyChars: Math.round(clampSetting(candidate.goalDailyChars, 0, MAX_GOAL_DAILY_CHARS, 0)),
+    goalDailyEntries: Math.round(clampSetting(candidate.goalDailyEntries, 0, MAX_GOAL_DAILY_ENTRIES, 0)),
+    goalStreak: Math.round(clampSetting(candidate.goalStreak, 0, MAX_GOAL_STREAK, 0)),
+    vaultFolder: normalizeWorkspaceRoot(candidate.vaultFolder),
+    syncEnabled: candidate.syncEnabled === true,
+    syncFolder: normalizeWorkspaceRoot(candidate.syncFolder),
+    syncIntervalMinutes: Math.round(clampSetting(
+      candidate.syncIntervalMinutes,
+      MIN_SYNC_INTERVAL_MINUTES,
+      MAX_SYNC_INTERVAL_MINUTES,
+      DEFAULT_APP_SETTINGS.syncIntervalMinutes,
+    )),
+    deviceName: typeof candidate.deviceName === 'string'
+      ? candidate.deviceName.trim().slice(0, MAX_DEVICE_NAME_LENGTH)
+      : '',
   }
 }
 
@@ -155,11 +230,31 @@ export function validateAppSettingsPatch(value: unknown): AppSettingsPatch {
     if (value.locale !== 'zh-CN' && value.locale !== 'en-US') throw new TypeError('Invalid locale')
     patch.locale = value.locale
   }
-  for (const key of ['autoLaunch', 'silentStart', 'hideFromTaskbar', 'minimizeToTray', 'closeToTray', 'autoCheckUpdates', 'autoBackup'] as const) {
+  for (const key of ['autoLaunch', 'silentStart', 'hideFromTaskbar', 'minimizeToTray', 'closeToTray', 'autoCheckUpdates', 'autoBackup', 'reminderEnabled', 'syncEnabled'] as const) {
     if (key in value) {
       if (typeof value[key] !== 'boolean') throw new TypeError(`Invalid ${key}`)
       patch[key] = value[key]
     }
+  }
+  if ('captureShortcut' in value) {
+    if (typeof value.captureShortcut !== 'string') throw new TypeError('Invalid capture shortcut')
+    const shortcut = normalizeCaptureShortcut(value.captureShortcut)
+    if (value.captureShortcut.trim() && !shortcut) throw new TypeError('Invalid capture shortcut')
+    patch.captureShortcut = shortcut
+  }
+  if ('captureTarget' in value) {
+    if (value.captureTarget !== 'today-journal' && value.captureTarget !== 'new-document') {
+      throw new TypeError('Invalid capture target')
+    }
+    patch.captureTarget = value.captureTarget
+  }
+  if ('reminderTime' in value) {
+    if (typeof value.reminderTime !== 'string') throw new TypeError('Invalid reminder time')
+    const time = normalizeReminderTime(value.reminderTime)
+    if (value.reminderTime.trim() && time !== value.reminderTime.trim()) {
+      throw new TypeError('Reminder time must be HH:mm')
+    }
+    patch.reminderTime = time
   }
   if ('updateFeedUrl' in value) patch.updateFeedUrl = normalizeFeedUrl(value.updateFeedUrl)
   if ('aiPermissionMode' in value) {
@@ -172,13 +267,58 @@ export function validateAppSettingsPatch(value: unknown): AppSettingsPatch {
     if (typeof value.workspaceRoot !== 'string') throw new TypeError('Invalid workspace root')
     patch.workspaceRoot = normalizeWorkspaceRoot(value.workspaceRoot)
   }
-  for (const key of ['aiMaxSteps', 'commandTimeoutMs', 'backupIntervalDays'] as const) {
+  if ('vaultFolder' in value) {
+    if (typeof value.vaultFolder !== 'string') throw new TypeError('Invalid vault folder')
+    patch.vaultFolder = normalizeWorkspaceRoot(value.vaultFolder)
+  }
+  if ('syncFolder' in value) {
+    if (typeof value.syncFolder !== 'string') throw new TypeError('Invalid sync folder')
+    patch.syncFolder = normalizeWorkspaceRoot(value.syncFolder)
+  }
+  if ('deviceName' in value) {
+    if (typeof value.deviceName !== 'string') throw new TypeError('Invalid device name')
+    patch.deviceName = value.deviceName.trim().slice(0, MAX_DEVICE_NAME_LENGTH)
+  }
+  for (const key of ['aiMaxSteps', 'commandTimeoutMs', 'backupIntervalDays', 'goalDailyChars', 'goalDailyEntries', 'goalStreak', 'syncIntervalMinutes'] as const) {
     if (key in value) {
       if (typeof value[key] !== 'number' || !Number.isFinite(value[key])) throw new TypeError(`Invalid ${key}`)
       patch[key] = value[key]
     }
   }
   return patch
+}
+
+const SHORTCUT_MODIFIERS = new Set([
+  'commandorcontrol', 'cmdorctrl', 'command', 'cmd', 'control', 'ctrl',
+  'alt', 'option', 'shift', 'super', 'meta',
+])
+const SHORTCUT_KEY = /^(?:[a-z0-9]|f(?:[1-9]|1[0-9]|2[0-4])|space|tab|backspace|delete|insert|enter|return|escape|esc|up|down|left|right|home|end|pageup|pagedown|plus|minus|comma|period|slash|backslash|semicolon|quote|bracketleft|bracketright)$/i
+const REMINDER_TIME = /^([01]\d|2[0-3]):[0-5]\d$/
+
+/**
+ * Normalizes an Electron accelerator used for global capture.
+ *
+ * A modifier is required: a bare letter would take a key away from every other
+ * application while the shortcut is registered. Invalid input normalizes to ''
+ * (disabled) rather than throwing, so a hand-edited settings file cannot stop
+ * startup.
+ */
+export function normalizeCaptureShortcut(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  const trimmed = value.trim().slice(0, MAX_CAPTURE_SHORTCUT_LENGTH)
+  if (!trimmed) return ''
+  const parts = trimmed.split('+').map((part) => part.trim()).filter(Boolean)
+  if (parts.length < 2) return ''
+  const key = parts.pop()!
+  if (!SHORTCUT_KEY.test(key)) return ''
+  if (!parts.every((part) => SHORTCUT_MODIFIERS.has(part.toLocaleLowerCase('en-US')))) return ''
+  return [...parts, key].join('+')
+}
+
+export function normalizeReminderTime(value: unknown): string {
+  if (typeof value !== 'string') return DEFAULT_REMINDER_TIME
+  const trimmed = value.trim()
+  return REMINDER_TIME.test(trimmed) ? trimmed : DEFAULT_REMINDER_TIME
 }
 
 /** Absolute paths only; a relative one would resolve differently per launch. */

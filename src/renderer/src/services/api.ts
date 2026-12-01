@@ -1,6 +1,6 @@
 import type { ShizhiApi } from '../../../shared/api'
 import { detectDesktopPlatform } from '../../../shared/platform'
-import type { AttachmentReference, DocumentRecord, DocumentSavePayload, SaveReceipt } from '../../../shared/document'
+import type { AttachmentReference, DocumentRecord, DocumentSavePayload, SaveReceipt, SavedSearchView } from '../../../shared/document'
 import { documentToPlainMarkdown } from '../../../shared/documentText'
 import {
   buildAiChatRequest,
@@ -32,6 +32,7 @@ const AI_CONFIG_KEY = 'shizhi.ai-config'
 const AI_EVENT = 'shizhi:ai-event'
 const BROWSER_CONVERSATIONS_KEY = 'shizhi.ai-conversations'
 const BROWSER_TEMPLATES_KEY = 'shizhi.journal-templates.v1'
+const BROWSER_SAVED_VIEWS_KEY = 'shizhi.saved-searches.v1'
 
 const browserApi: ShizhiApi = {
   platform: detectDesktopPlatform(navigator.platform, navigator.userAgent),
@@ -65,6 +66,44 @@ const browserApi: ShizhiApi = {
   },
   search: {
     query: (text, limit) => browserRepository.search(text, limit),
+    semantic: async () => [],
+    listViews: async () => readBrowserSavedViews(),
+    saveView: async (name, query) => {
+      const viewName = name.trim()
+      const viewQuery = query.trim()
+      if (!viewName || viewName.length > 60 || !viewQuery || viewQuery.length > 500) {
+        throw new TypeError('Invalid saved search')
+      }
+      const views = readBrowserSavedViews()
+      const existing = views.find((view) => view.name.toLocaleLowerCase('zh-CN') === viewName.toLocaleLowerCase('zh-CN'))
+      const next = existing
+        ? views.map((view) => (view.id === existing.id ? { ...view, query: viewQuery } : view))
+        : [...views, { id: crypto.randomUUID(), name: viewName, query: viewQuery, createdAt: new Date().toISOString() }]
+      if (next.length > 50) throw new TypeError('Too many saved searches')
+      localStorage.setItem(BROWSER_SAVED_VIEWS_KEY, JSON.stringify(next))
+      return next.find((view) => view.name === viewName)!
+    },
+    removeView: async (id) => {
+      const views = readBrowserSavedViews().filter((view) => view.id !== id)
+      localStorage.setItem(BROWSER_SAVED_VIEWS_KEY, JSON.stringify(views))
+    },
+  },
+  knowledge: {
+    backlinks: (kind, id) => browserRepository.backlinks(kind, id),
+    blocks: (kind, id) => browserRepository.blocks(kind, id),
+  },
+  embeddings: {
+    status: async () => ({
+      enabled: false,
+      model: '',
+      indexed: 0,
+      total: 0,
+      pending: 0,
+      lastError: '语义索引需要桌面版',
+    }),
+    rebuild: async () => {
+      throw new Error('语义索引需要桌面版')
+    },
   },
   attachments: {
     pickImages: () => pickBrowserFiles('image/*'),
@@ -91,6 +130,32 @@ const browserApi: ShizhiApi = {
   },
   imports: {
     pick: async () => ({ canceled: true, documents: [], failures: [], skipped: [] }),
+  },
+  clipper: {
+    fetch: async () => {
+      throw new Error('网页剪藏需要桌面版')
+    },
+  },
+  vault: {
+    pick: async () => null,
+    status: async () => ({ folder: '', exists: false }),
+    exportAll: async () => ({ exported: 0, attachments: 0, warnings: ['Markdown 文件夹需要桌面版'] }),
+    importAll: async () => ({ created: 0, updated: 0, conflicts: 0, failures: [] }),
+  },
+  sync: {
+    pickFolder: async () => null,
+    status: async () => ({
+      enabled: false,
+      folder: '',
+      deviceId: '',
+      deviceName: '',
+      lastSyncAt: null,
+      lastError: '同步文件夹需要桌面版',
+      peers: [],
+    }),
+    run: async () => {
+      throw new Error('同步文件夹需要桌面版')
+    },
   },
   settings: {
     get: async () => readBrowserSettings(),
@@ -122,6 +187,8 @@ const browserApi: ShizhiApi = {
       return { saved: true }
     },
     onNavigate: () => () => undefined,
+    onCaptureRequested: () => () => undefined,
+    getCaptureState: async () => ({ shortcut: '', registered: false }),
   },
   export: {
     documentMarkdown: async (id) => {
@@ -157,6 +224,11 @@ const browserApi: ShizhiApi = {
       currentVersion: 'development',
       ...(normalizeFeedUrl(feedUrl) ? { message: 'Update checks require the desktop app' } : {}),
     }),
+    download: async () => ({ saved: false, message: '下载更新需要桌面版' }),
+    launch: async () => {
+      throw new Error('安装更新需要桌面版')
+    },
+    onProgress: () => () => undefined,
   },
   activity: {
     list: async () => readBrowserActivity(),
@@ -235,6 +307,23 @@ export function recordBrowserActivity(kind: 'document' | 'journal', characters: 
   }
 }
 
+function readBrowserSavedViews(): SavedSearchView[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(BROWSER_SAVED_VIEWS_KEY) ?? '[]') as unknown
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter((view): view is SavedSearchView => {
+      if (!view || typeof view !== 'object') return false
+      const candidate = view as Partial<SavedSearchView>
+      return typeof candidate.id === 'string'
+        && typeof candidate.name === 'string'
+        && typeof candidate.query === 'string'
+        && typeof candidate.createdAt === 'string'
+    })
+  } catch {
+    return []
+  }
+}
+
 function readBrowserSettings(): AppSettings {
   try {
     return normalizeAppSettings(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? 'null'))
@@ -284,6 +373,7 @@ function normalizeBrowserAiConfig(value: unknown): AiProviderConfig | null {
     baseUrl: typeof candidate.baseUrl === 'string' ? candidate.baseUrl.trim() : '',
     apiKey: typeof candidate.apiKey === 'string' ? candidate.apiKey : '',
     model: typeof candidate.model === 'string' ? candidate.model.trim() : '',
+    embeddingModel: typeof candidate.embeddingModel === 'string' ? candidate.embeddingModel.trim() : '',
     temperature: typeof candidate.temperature === 'number' ? candidate.temperature : DEFAULT_AI_CONFIG.temperature,
     maxTokens: typeof candidate.maxTokens === 'number' ? candidate.maxTokens : DEFAULT_AI_CONFIG.maxTokens,
     systemPrompt: typeof candidate.systemPrompt === 'string' ? candidate.systemPrompt : '',
@@ -295,6 +385,7 @@ function toBrowserAiView(config: AiProviderConfig): AiConfigView {
     protocol: config.protocol,
     baseUrl: config.baseUrl,
     model: config.model,
+    embeddingModel: config.embeddingModel,
     temperature: config.temperature,
     maxTokens: config.maxTokens,
     systemPrompt: config.systemPrompt,
@@ -309,6 +400,7 @@ function writeBrowserAiConfig(patch: AiConfigPatch): AiProviderConfig {
     ...('protocol' in patch ? { protocol: patch.protocol ?? current.protocol } : {}),
     ...('baseUrl' in patch ? { baseUrl: patch.baseUrl ?? current.baseUrl } : {}),
     ...('model' in patch ? { model: patch.model ?? current.model } : {}),
+    ...('embeddingModel' in patch ? { embeddingModel: patch.embeddingModel ?? current.embeddingModel } : {}),
     ...('temperature' in patch ? { temperature: patch.temperature ?? current.temperature } : {}),
     ...('maxTokens' in patch ? { maxTokens: patch.maxTokens ?? current.maxTokens } : {}),
     ...('systemPrompt' in patch ? { systemPrompt: patch.systemPrompt ?? current.systemPrompt } : {}),

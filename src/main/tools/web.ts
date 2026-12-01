@@ -48,7 +48,7 @@ const fetchUrl: AiTool = {
   },
 }
 
-async function fetchPublic(rawUrl: string, signal?: AbortSignal): Promise<Response> {
+export async function fetchPublic(rawUrl: string, signal?: AbortSignal): Promise<Response> {
   let current = parsePublicUrl(rawUrl)
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
     const controller = new AbortController()

@@ -12,6 +12,8 @@ const ALLOWED_ATTRIBUTES = [
   'href', 'title', 'src', 'alt', 'width', 'height',
   'colspan', 'rowspan', 'start', 'type', 'checked', 'disabled',
   'data-type', 'data-checked', 'data-align', 'data-width',
+  'data-doc-id', 'data-doc-kind', 'data-doc-title', 'data-block-id',
+  'data-block-doc', 'data-block-label', 'data-block-embed',
 ] as const
 
 const SAFE_URI = /^(?:(?:https?|mailto|tel|shizhi-attachment):|[/#?]|\.{1,2}\/|[^a-z+.-]|[a-z+.-]+(?:[^a-z+.-:]|$))/i

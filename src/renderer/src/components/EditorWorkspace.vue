@@ -17,6 +17,10 @@ import { formatKnowledgeUpdatedAt } from '../app/knowledgeView'
 import { useI18n } from '../i18n/useI18n'
 
 const props = defineProps<{ document: DocumentRecord }>()
+const emit = defineEmits<{
+  openRecord: [kind: 'document' | 'journal', id: string]
+  openBlock: [docId: string, blockId: string]
+}>()
 const documentStore = useDocumentStore()
 const ui = useUiStore()
 const { t, locale } = useI18n()
@@ -55,6 +59,13 @@ defineExpose({
 
 function handleChange(content: TiptapDocument): void {
   documentStore.updateContent(content)
+}
+
+/** The source chip opens the journal this document was promoted from. */
+function openSourceJournal(): void {
+  if (props.document.sourceJournalId) {
+    emit('openRecord', 'journal', props.document.sourceJournalId)
+  }
 }
 
 function handleTitle(title: string): void {
@@ -268,6 +279,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', handleWorkspaceSho
       @export-markdown="exportMarkdown"
       @export-pdf="exportPdf"
       @open-history="historyOpen = true"
+      @open-journal="openSourceJournal"
     />
 
     <div v-if="isError" class="save-error-banner" role="alert">
@@ -280,10 +292,13 @@ onBeforeUnmount(() => document.removeEventListener('keydown', handleWorkspaceSho
       ref="pane"
       :content="props.document.content"
       :document-id="props.document.id"
+      record-kind="document"
       @ready="handleEditorReady"
       @change="handleChange"
       @selection-change="selectionActive = $event"
       @notify="showToast"
+      @open-record="(kind, id) => emit('openRecord', kind, id)"
+      @open-block="(docId, blockId) => emit('openBlock', docId, blockId)"
     />
 
     <Transition name="toast">

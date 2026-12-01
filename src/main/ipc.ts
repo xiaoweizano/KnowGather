@@ -8,15 +8,17 @@ import {
   type SaveDialogOptions,
   type WebContents,
 } from 'electron'
+import { randomUUID } from 'node:crypto'
 import { copyFile, mkdir, writeFile } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { IPC_CHANNELS, type ImportPreviewResult, type ImportRequest, type ShizhiApi } from '../shared/api.js'
-import type { RecordKind } from '../shared/document.js'
+import { IPC_CHANNELS, type CaptureShortcutState, type ImportPreviewResult, type ImportRequest, type ShizhiApi } from '../shared/api.js'
+import type { RecordKind, SavedSearchView } from '../shared/document.js'
 import {
   applyAiConfigPatch,
   buildAiTestRequest,
+  isEmbeddingConfigured,
   toAiConfigView,
   validateAiChatRequest,
   type AiChatEvent,
@@ -31,6 +33,9 @@ import { buildToolRegistry } from './tools/index.js'
 import { buildSystemPrompt, withDocumentContext } from '../shared/systemPrompt.js'
 import type { AiConfigStore } from './aiConfigStore.js'
 import type { BackupService } from './backupService.js'
+import type { EmbeddingIndexService } from './embeddings/indexer.js'
+import type { VaultService } from './vault/vaultService.js'
+import type { SyncService } from './sync/syncService.js'
 import type { JsonDocumentStore } from './jsonStore.js'
 import {
   validateCategorySavePayload,
@@ -41,7 +46,8 @@ import { DEFAULT_APP_SETTINGS, validateAppSettingsPatch, type AppInfo, type AppS
 import type { AttachmentStore } from './attachments.js'
 import type { ActivityStore } from './activityStore.js'
 import type { SettingsStore } from './settingsStore.js'
-import { checkForUpdates } from './updateService.js'
+import { checkForUpdates, downloadUpdate, isDownloadedUpdate } from './updateService.js'
+import { clipUrl } from './clipper.js'
 import { tm } from './locale.js'
 import { documentToPlainMarkdown } from '../shared/documentText.js'
 import { AtomicDocumentRepository } from './documentRepository.js'
@@ -56,8 +62,15 @@ export interface IpcHandlerOptions {
   backup?: BackupService
   aiConversations?: JsonDocumentStore<unknown>
   journalTemplates?: JsonDocumentStore<unknown>
+  savedSearches?: JsonDocumentStore<SavedSearchView[]>
+  embeddings?: EmbeddingIndexService
+  vault?: VaultService
+  sync?: SyncService
+  /** Called after a knowledge record changes so the vector index can refresh. */
+  onKnowledgeChanged?(): void
   setTaskbarVisible?(visible: boolean): void
   getAppInfo?(): AppInfo
+  getCaptureState?(): CaptureShortcutState
   onSettingsChanged?(payload: AppSettingsPatch): void
 }
 
@@ -73,6 +86,10 @@ export function registerIpcHandlers(
   const backup = options?.backup
   const aiConversations = options?.aiConversations
   const journalTemplates = options?.journalTemplates
+  const savedSearches = options?.savedSearches
+  const embeddings = options?.embeddings
+  const vault = options?.vault
+  const sync = options?.sync
   // One chat run per request id; holding the controller is what makes a
   // "stop" from the UI able to close a stream the provider is still writing.
   const aiRuns = new Map<string, { controller: AbortController; sender: WebContents }>()
@@ -89,9 +106,13 @@ export function registerIpcHandlers(
     // its own day rather than today. Later edits always count today.
     const when = receipt.created ? new Date(receipt.savedAt) : new Date()
     void activity?.record({ kind: 'document', characters: countCharacters(validated.content), now: when })
+    options?.onKnowledgeChanged?.()
     return receipt
   })
-  ipcMain.handle(IPC_CHANNELS.documentsRemove, (_event, id) => repository.remove(assertString(id)))
+  ipcMain.handle(IPC_CHANNELS.documentsRemove, async (_event, id) => {
+    await repository.remove(assertString(id))
+    options?.onKnowledgeChanged?.()
+  })
 
   ipcMain.handle(IPC_CHANNELS.categoriesList, () => repository.listCategories())
   ipcMain.handle(IPC_CHANNELS.categoriesSave, (_event, payload) =>
@@ -125,11 +146,13 @@ export function registerIpcHandlers(
       const when = receipt.created ? new Date(receipt.savedAt) : new Date()
       void activity?.record({ kind: 'journal', characters: countCharacters(validated.content), now: when })
     }
+    options?.onKnowledgeChanged?.()
     return receipt
   })
-  ipcMain.handle(IPC_CHANNELS.journalsRemove, (_event, id) =>
-    repository.removeJournal(assertString(id)),
-  )
+  ipcMain.handle(IPC_CHANNELS.journalsRemove, async (_event, id) => {
+    await repository.removeJournal(assertString(id))
+    options?.onKnowledgeChanged?.()
+  })
 
   ipcMain.handle(IPC_CHANNELS.attachmentsPickImages, async (event) => {
     if (!attachments) return []
@@ -213,6 +236,65 @@ export function registerIpcHandlers(
     } satisfies ImportPreviewResult
   })
 
+  ipcMain.handle(IPC_CHANNELS.clipperFetch, async (_event, url) => clipUrl(assertString(url)))
+
+  ipcMain.handle(IPC_CHANNELS.vaultPick, async (event) => {
+    const owner = ElectronBrowserWindow.fromWebContents(event.sender)
+    const pickOptions: OpenDialogOptions = {
+      title: tm('dialogChooseVault'),
+      properties: ['openDirectory', 'createDirectory'],
+    }
+    const selection = owner
+      ? await dialog.showOpenDialog(owner, pickOptions)
+      : await dialog.showOpenDialog(pickOptions)
+    return selection.canceled ? null : selection.filePaths[0] ?? null
+  })
+  ipcMain.handle(IPC_CHANNELS.vaultStatus, async () => {
+    if (!vault || !settings) throw new Error('Vault is unavailable')
+    const folder = (await settings.get()).vaultFolder
+    return vault.status(folder)
+  })
+  ipcMain.handle(IPC_CHANNELS.vaultExport, async () => {
+    if (!vault || !settings) throw new Error('Vault is unavailable')
+    const folder = (await settings.get()).vaultFolder
+    return vault.exportAll(folder)
+  })
+  ipcMain.handle(IPC_CHANNELS.vaultImport, async (event) => {
+    if (!vault || !settings) throw new Error('Vault is unavailable')
+    const folder = (await settings.get()).vaultFolder
+    const result = await vault.importAll(folder)
+    if (result.created || result.updated) {
+      options?.onKnowledgeChanged?.()
+      if (!event.sender.isDestroyed()) event.sender.send(IPC_CHANNELS.aiDocumentsChanged)
+    }
+    return result
+  })
+
+  ipcMain.handle(IPC_CHANNELS.syncPickFolder, async (event) => {
+    const owner = ElectronBrowserWindow.fromWebContents(event.sender)
+    const pickOptions: OpenDialogOptions = {
+      title: tm('dialogChooseSyncFolder'),
+      properties: ['openDirectory', 'createDirectory'],
+    }
+    const selection = owner
+      ? await dialog.showOpenDialog(owner, pickOptions)
+      : await dialog.showOpenDialog(pickOptions)
+    return selection.canceled ? null : selection.filePaths[0] ?? null
+  })
+  ipcMain.handle(IPC_CHANNELS.syncStatus, async () => {
+    if (!sync) throw new Error('Sync is unavailable')
+    return sync.status()
+  })
+  ipcMain.handle(IPC_CHANNELS.syncRun, async (event) => {
+    if (!sync) throw new Error('Sync is unavailable')
+    const result = await sync.run()
+    if (result.applied || result.conflicts || result.deleted) {
+      options?.onKnowledgeChanged?.()
+      if (!event.sender.isDestroyed()) event.sender.send(IPC_CHANNELS.aiDocumentsChanged)
+    }
+    return result
+  })
+
   ipcMain.handle(IPC_CHANNELS.settingsGet, async () => {
     if (!settings) throw new Error('Settings storage is unavailable')
     return settings.get()
@@ -226,6 +308,8 @@ export function registerIpcHandlers(
   })
 
   ipcMain.handle(IPC_CHANNELS.appGetInfo, () => options?.getAppInfo?.() ?? defaultAppInfo())
+  ipcMain.handle(IPC_CHANNELS.appCaptureState, () =>
+    options?.getCaptureState?.() ?? { shortcut: '', registered: false })
   ipcMain.handle(IPC_CHANNELS.appSetAutoLaunch, async (_event, enabled) => {
     const value = assertBoolean(enabled)
     if (!settings) return { enabled: false, supported: false }
@@ -335,9 +419,78 @@ export function registerIpcHandlers(
     const max = typeof limit === 'number' && Number.isFinite(limit) ? limit : 40
     return repository.search(query, max)
   })
+  ipcMain.handle(IPC_CHANNELS.searchViewsList, async () => readSavedSearchViews(savedSearches))
+  ipcMain.handle(IPC_CHANNELS.searchViewsSave, async (_event, name, query) => {
+    if (!savedSearches) throw new Error('Saved search storage is unavailable')
+    const viewName = parseSavedSearchName(name)
+    const viewQuery = parseSavedSearchQuery(query)
+    const views = await readSavedSearchViews(savedSearches)
+    const existing = views.find(
+      (view) => view.name.toLocaleLowerCase('zh-CN') === viewName.toLocaleLowerCase('zh-CN'),
+    )
+    if (existing) {
+      const updated: SavedSearchView = { ...existing, query: viewQuery }
+      await savedSearches.set(views.map((view) => (view.id === existing.id ? updated : view)))
+      return updated
+    }
+    if (views.length >= MAX_SAVED_SEARCH_VIEWS) throw new TypeError('Too many saved searches')
+    const created: SavedSearchView = {
+      id: randomUUID(),
+      name: viewName,
+      query: viewQuery,
+      createdAt: new Date().toISOString(),
+    }
+    await savedSearches.set([...views, created])
+    return created
+  })
+  ipcMain.handle(IPC_CHANNELS.searchViewsRemove, async (_event, id) => {
+    if (!savedSearches) return
+    const target = assertString(id)
+    const views = await readSavedSearchViews(savedSearches)
+    const next = views.filter((view) => view.id !== target)
+    if (next.length !== views.length) await savedSearches.set(next)
+  })
+  ipcMain.handle(IPC_CHANNELS.knowledgeBacklinks, (_event, kind, id) =>
+    repository.backlinks(assertKind(kind), assertString(id)),
+  )
+  ipcMain.handle(IPC_CHANNELS.knowledgeBlocks, (_event, kind, id) =>
+    repository.listBlocks(assertKind(kind), assertString(id)),
+  )
+  ipcMain.handle(IPC_CHANNELS.searchSemantic, async (_event, text, limit) => {
+    if (!ai || !embeddings) return []
+    const query = assertString(text)
+    const max = typeof limit === 'number' && Number.isFinite(limit) ? Math.round(limit) : 20
+    return embeddings.search(await ai.get(), query, max)
+  })
+  ipcMain.handle(IPC_CHANNELS.embeddingsStatus, async () => {
+    if (!ai || !embeddings) {
+      return { enabled: false, model: '', indexed: 0, total: 0, pending: 0, lastError: null }
+    }
+    return embeddings.status(await ai.get())
+  })
+  ipcMain.handle(IPC_CHANNELS.embeddingsRebuild, async () => {
+    if (!ai || !embeddings) throw new Error('Embedding storage is unavailable')
+    await embeddings.rebuild(await ai.get())
+  })
   ipcMain.handle(IPC_CHANNELS.updateCheck, async (_event, feedUrl) => {
     const url = typeof feedUrl === 'string' ? feedUrl : null
     return checkForUpdates({ feedUrl: url, currentVersion: app.getVersion() })
+  })
+  ipcMain.handle(IPC_CHANNELS.updateDownload, async (event, url) => {
+    const directory = updateDirectory()
+    return downloadUpdate({
+      url: assertString(url),
+      directory,
+      onProgress: (progress) => {
+        if (!event.sender.isDestroyed()) event.sender.send(IPC_CHANNELS.updateProgress, progress)
+      },
+    })
+  })
+  ipcMain.handle(IPC_CHANNELS.updateLaunch, async (_event, filePath) => {
+    const target = assertString(filePath)
+    if (!isDownloadedUpdate(target, updateDirectory())) throw new TypeError('Invalid update file')
+    const failure = await shell.openPath(target)
+    if (failure) throw new Error(failure)
   })
   ipcMain.handle(IPC_CHANNELS.activityList, async () => {
     if (!activity) return { days: {}, seeded: false }
@@ -430,6 +583,13 @@ export function registerIpcHandlers(
           notifyDocumentsChanged: () => {
             if (!sender.isDestroyed()) sender.send(IPC_CHANNELS.aiDocumentsChanged)
           },
+          ...(embeddings && isEmbeddingConfigured(config)
+            ? {
+                semantic: {
+                  search: (query: string, limit: number) => embeddings.search(config, query, limit),
+                },
+              }
+            : {}),
         },
         permissionMode: appSettings.aiPermissionMode,
         maxSteps: appSettings.aiMaxSteps,
@@ -536,6 +696,44 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC_CHANNELS.windowSetCloseGuard, (_event, value) => {
     options?.setHasUnsavedChanges(assertBoolean(value))
   })
+}
+
+const MAX_SAVED_SEARCH_VIEWS = 50
+const MAX_SAVED_SEARCH_NAME = 60
+const MAX_SAVED_SEARCH_QUERY = 500
+
+async function readSavedSearchViews(
+  store: JsonDocumentStore<SavedSearchView[]> | undefined,
+): Promise<SavedSearchView[]> {
+  if (!store) return []
+  const value = await store.get()
+  if (!Array.isArray(value)) return []
+  return value.filter((view): view is SavedSearchView => {
+    if (typeof view !== 'object' || view === null) return false
+    const candidate = view as Partial<SavedSearchView>
+    return typeof candidate.id === 'string'
+      && typeof candidate.name === 'string'
+      && typeof candidate.query === 'string'
+      && typeof candidate.createdAt === 'string'
+  })
+}
+
+function parseSavedSearchName(value: unknown): string {
+  if (typeof value !== 'string') throw new TypeError('Invalid saved search name')
+  const name = value.trim()
+  if (!name || name.length > MAX_SAVED_SEARCH_NAME) throw new TypeError('Invalid saved search name')
+  return name
+}
+
+function parseSavedSearchQuery(value: unknown): string {
+  if (typeof value !== 'string') throw new TypeError('Invalid saved search query')
+  const query = value.trim()
+  if (!query || query.length > MAX_SAVED_SEARCH_QUERY) throw new TypeError('Invalid saved search query')
+  return query
+}
+
+function updateDirectory(): string {
+  return join(app.getPath('temp'), 'shizhi-updates')
 }
 
 function defaultAppInfo(): AppInfo {

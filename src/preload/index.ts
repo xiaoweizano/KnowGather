@@ -34,6 +34,22 @@ const api: ShizhiApi = {
   },
   search: {
     query: (text, limit) => ipcRenderer.invoke(IPC_CHANNELS.searchQuery, text, limit) as ReturnType<ShizhiApi['search']['query']>,
+    semantic: (text, limit) =>
+      ipcRenderer.invoke(IPC_CHANNELS.searchSemantic, text, limit) as ReturnType<ShizhiApi['search']['semantic']>,
+    listViews: () => ipcRenderer.invoke(IPC_CHANNELS.searchViewsList) as ReturnType<ShizhiApi['search']['listViews']>,
+    saveView: (name, query) =>
+      ipcRenderer.invoke(IPC_CHANNELS.searchViewsSave, name, query) as ReturnType<ShizhiApi['search']['saveView']>,
+    removeView: (id) => ipcRenderer.invoke(IPC_CHANNELS.searchViewsRemove, id) as Promise<void>,
+  },
+  knowledge: {
+    backlinks: (kind, id) =>
+      ipcRenderer.invoke(IPC_CHANNELS.knowledgeBacklinks, kind, id) as ReturnType<ShizhiApi['knowledge']['backlinks']>,
+    blocks: (kind, id) =>
+      ipcRenderer.invoke(IPC_CHANNELS.knowledgeBlocks, kind, id) as ReturnType<ShizhiApi['knowledge']['blocks']>,
+  },
+  embeddings: {
+    status: () => ipcRenderer.invoke(IPC_CHANNELS.embeddingsStatus) as ReturnType<ShizhiApi['embeddings']['status']>,
+    rebuild: () => ipcRenderer.invoke(IPC_CHANNELS.embeddingsRebuild) as Promise<void>,
   },
   attachments: {
     pickImages: () => ipcRenderer.invoke(IPC_CHANNELS.attachmentsPickImages) as ReturnType<ShizhiApi['attachments']['pickImages']>,
@@ -45,6 +61,20 @@ const api: ShizhiApi = {
   },
   imports: {
     pick: (request) => ipcRenderer.invoke(IPC_CHANNELS.importsPick, request) as ReturnType<ShizhiApi['imports']['pick']>,
+  },
+  clipper: {
+    fetch: (url) => ipcRenderer.invoke(IPC_CHANNELS.clipperFetch, url) as ReturnType<ShizhiApi['clipper']['fetch']>,
+  },
+  vault: {
+    pick: () => ipcRenderer.invoke(IPC_CHANNELS.vaultPick) as Promise<string | null>,
+    status: () => ipcRenderer.invoke(IPC_CHANNELS.vaultStatus) as ReturnType<ShizhiApi['vault']['status']>,
+    exportAll: () => ipcRenderer.invoke(IPC_CHANNELS.vaultExport) as ReturnType<ShizhiApi['vault']['exportAll']>,
+    importAll: () => ipcRenderer.invoke(IPC_CHANNELS.vaultImport) as ReturnType<ShizhiApi['vault']['importAll']>,
+  },
+  sync: {
+    pickFolder: () => ipcRenderer.invoke(IPC_CHANNELS.syncPickFolder) as Promise<string | null>,
+    status: () => ipcRenderer.invoke(IPC_CHANNELS.syncStatus) as ReturnType<ShizhiApi['sync']['status']>,
+    run: () => ipcRenderer.invoke(IPC_CHANNELS.syncRun) as ReturnType<ShizhiApi['sync']['run']>,
   },
   settings: {
     get: () => ipcRenderer.invoke(IPC_CHANNELS.settingsGet) as ReturnType<ShizhiApi['settings']['get']>,
@@ -58,9 +88,18 @@ const api: ShizhiApi = {
     openExternal: (url) => ipcRenderer.invoke(IPC_CHANNELS.appOpenExternal, url) as Promise<void>,
     exportAll: () => ipcRenderer.invoke(IPC_CHANNELS.appExportAll) as ReturnType<ShizhiApi['app']['exportAll']>,
     onNavigate: (handler) => {
-      ipcRenderer.on(IPC_CHANNELS.appNavigate, handler)
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.appNavigate, handler)
+      const listener = (_event: Electron.IpcRendererEvent, target: unknown): void => {
+        handler(target as Parameters<typeof handler>[0])
+      }
+      ipcRenderer.on(IPC_CHANNELS.appNavigate, listener)
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.appNavigate, listener)
     },
+    onCaptureRequested: (handler) => {
+      const listener = (): void => handler()
+      ipcRenderer.on(IPC_CHANNELS.appCaptureOpen, listener)
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.appCaptureOpen, listener)
+    },
+    getCaptureState: () => ipcRenderer.invoke(IPC_CHANNELS.appCaptureState) as ReturnType<ShizhiApi['app']['getCaptureState']>,
   },
   export: {
     documentMarkdown: (id, suggestedName) =>
@@ -78,6 +117,15 @@ const api: ShizhiApi = {
   },
   update: {
     check: (feedUrl) => ipcRenderer.invoke(IPC_CHANNELS.updateCheck, feedUrl) as ReturnType<ShizhiApi['update']['check']>,
+    download: (url) => ipcRenderer.invoke(IPC_CHANNELS.updateDownload, url) as ReturnType<ShizhiApi['update']['download']>,
+    launch: (path) => ipcRenderer.invoke(IPC_CHANNELS.updateLaunch, path) as Promise<void>,
+    onProgress: (handler) => {
+      const listener = (_event: Electron.IpcRendererEvent, progress: unknown): void => {
+        if (progress && typeof progress === 'object') handler(progress as Parameters<typeof handler>[0])
+      }
+      ipcRenderer.on(IPC_CHANNELS.updateProgress, listener)
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.updateProgress, listener)
+    },
   },
   activity: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.activityList) as ReturnType<ShizhiApi['activity']['list']>,

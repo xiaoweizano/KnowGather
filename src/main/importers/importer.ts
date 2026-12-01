@@ -2,6 +2,8 @@ import { basename, dirname, extname, relative } from 'node:path'
 import { constants } from 'node:fs'
 import { open, readdir, readFile, stat } from 'node:fs/promises'
 import { convertDocx } from './docx.js'
+import { convertHtmlText } from './html.js'
+import { convertPdfFile } from './pdf.js'
 import { decodeTextBuffer, type DetectedEncoding } from './encoding.js'
 import { guessTitleFromContent, markdownToHtml, plainTextToHtml } from './textFormats.js'
 import { openZip } from './zip.js'
@@ -16,7 +18,7 @@ import { inferImportDate } from './dateInference.js'
  * failure is reported per file instead of aborting the whole import.
  */
 
-export const SUPPORTED_EXTENSIONS = ['.txt', '.text', '.log', '.md', '.markdown', '.mdown', '.docx'] as const
+export const SUPPORTED_EXTENSIONS = ['.txt', '.text', '.log', '.md', '.markdown', '.mdown', '.docx', '.pdf', '.html', '.htm'] as const
 export const ARCHIVE_EXTENSIONS = ['.zip'] as const
 /**
  * Extensions that are recognised so the UI can explain why they are not
@@ -29,7 +31,7 @@ const MAX_FILE_BYTES = 32 * 1024 * 1024
 const MAX_TOTAL_BYTES = 256 * 1024 * 1024
 const MAX_FOLDER_DEPTH = 8
 
-export type ImportedFormat = 'text' | 'markdown' | 'docx'
+export type ImportedFormat = 'text' | 'markdown' | 'docx' | 'pdf' | 'html'
 
 export interface ImportedDocument {
   /** Display title: front-matter, document metadata or the file name. */
@@ -120,7 +122,11 @@ export async function importSources(sources: readonly ImportSource[]): Promise<I
         totalBytes += file.bytes.length
 
         try {
-          documents.push(convertFile(file.label, file.displayName, file.bytes, file.datePath, file.modifiedAt))
+          const extension = extname(file.label).toLowerCase()
+          const converted = extension === '.pdf'
+            ? await convertPdfFile(file.label, file.displayName, file.bytes, file.datePath, file.modifiedAt)
+            : convertFile(file.label, file.displayName, file.bytes, file.datePath, file.modifiedAt)
+          documents.push(converted)
         } catch (error) {
           failures.push({ sourceLabel: file.label, reason: messageOf(error), ...failureCode(error) })
         }
@@ -420,6 +426,19 @@ export function convertFile(
   const text = decoded.text
 
   if (!text.trim()) throw new ImportError('文件内容为空', 'emptyFile')
+
+  if (extension === '.html' || extension === '.htm') {
+    const conversion = convertHtmlText(text)
+    return {
+      title: datedTitle(conversion.title || displayName, date),
+      html: conversion.html,
+      format: 'html',
+      sourceLabel: label,
+      date,
+      encoding: decoded.encoding,
+      warnings: conversion.warnings,
+    }
+  }
 
   if (extension === '.md' || extension === '.markdown' || extension === '.mdown') {
     const { frontMatter, body } = splitFrontMatter(text)

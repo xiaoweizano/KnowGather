@@ -50,4 +50,26 @@ describe('IPC business payload validation', () => {
     expect(() => validateDocumentSavePayload({ ...base, createdAt: 'last tuesday' })).toThrow()
     expect(() => validateDocumentSavePayload({ ...base, createdAt: 20240522 })).toThrow()
   })
+
+  it('normalizes a clipped source URL and rejects non-http schemes', () => {
+    const base = { id: 'doc-1', title: '标题', categoryId: null, tags: [], content, revision: 0, version: 1 }
+    expect(validateDocumentSavePayload({ ...base, sourceUrl: 'https://example.com/a' }).sourceUrl)
+      .toBe('https://example.com/a')
+    expect(validateDocumentSavePayload({ ...base, sourceUrl: null }).sourceUrl).toBeNull()
+    expect(() => validateDocumentSavePayload({ ...base, sourceUrl: 'file:///secret.txt' })).toThrow()
+    expect(() => validateDocumentSavePayload({ ...base, sourceUrl: 'not a url' })).toThrow()
+  })
+
+  it('accepts a relative vault path and rejects escaping paths', () => {
+    const base = { id: 'doc-1', title: '标题', categoryId: null, tags: [], content, revision: 0, version: 1 }
+    expect(validateDocumentSavePayload({ ...base, vaultPath: '工作/周报--abc.md' }).vaultPath)
+      .toBe('工作/周报--abc.md')
+    expect(validateDocumentSavePayload({ ...base, vaultPath: '工作\\周报.md' }).vaultPath)
+      .toBe('工作/周报.md')
+    expect(() => validateDocumentSavePayload({ ...base, vaultPath: '../escape.md' })).toThrow()
+    expect(() => validateDocumentSavePayload({ ...base, vaultPath: 'C:/absolute.md' })).toThrow()
+    expect(() => validateJournalSavePayload({
+      id: 'journal-1', title: '日志', categoryId: null, content, revision: 0, version: 1, vaultPath: '/root.md',
+    })).toThrow()
+  })
 })

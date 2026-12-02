@@ -24,6 +24,24 @@ KnowGather (拾知, *shízhī*) is a personal knowledge manager for the desktop 
 
 The name says what it does: scattered daily notes are meant to **gather** in one place.
 
+## Screenshots
+
+| ![Home](screenshots/home.png) | ![Journal](screenshots/journal.png) |
+|:---:|:---:|
+| **Home** · activity heatmap, today-at-a-glance, companion | **Journal** · filed by date, template-driven daily writing |
+| ![Library](screenshots/library.png) | ![Full-text search](screenshots/search.png) |
+| **Library** · categories, tags, favourites, recents | **Full-text search** · snippets, fielded syntax |
+| ![Editor](screenshots/editor.png) | ![Dark mode](screenshots/editor-dark.png) |
+| **Editor** · math, diagrams, code highlighting, backlinks | **Dark mode** · five accents, light / dark themes |
+| ![Find and replace](screenshots/find-replace.png) | ![AI assistant](screenshots/assistant.png) |
+| **Find & replace** · case, whole word, one or all at once | **AI assistant** · tool-calling with cards and permission modes |
+| ![Tasks](screenshots/tasks.png) | ![Attachments](screenshots/attachments.png) |
+| **Tasks** · checkbox items aggregated from documents and journals | **Attachments** · one place for images and files, orphan cleanup |
+| ![Trash](screenshots/trash.png) | ![Settings](screenshots/settings.png) |
+| **Trash** · deletions land here first, cleared after 30 days | **Settings** · themes, fonts, shortcuts, data and backups |
+| ![Quick capture](screenshots/quick-capture.png) | |
+| **Quick capture** · global shortcut; append to the journal or start a document | |
+
 ## Features
 
 **Journal**
@@ -85,6 +103,8 @@ The name says what it does: scattered daily notes are meant to **gather** in one
 - Activity heatmap on the home page (edits per day, past year)
 - Today-at-a-glance card in the navigation rail (characters, entries and streak, one click to today's journal)
 - Companion mascot (fifteen to choose from, or upload your own image; shown on the home page)
+- Tasks panel: checkbox items from documents and journal entries, with a show-completed toggle
+- Attachment library: images and files in one place, filter by unreferenced and clean them up
 - Five accent colours, light/dark themes, focus mode, custom fonts
 - Every application shortcut can be rebound
 - Imports `.txt` `.text` `.log` `.md` `.markdown` `.mdown` `.docx` `.pdf` `.html`, from files, folders or `.zip` archives

@@ -140,6 +140,14 @@ const enUS: Messages = {
   'home.mascot.actionCelebrate': 'Celebrate together',
   'home.mascot.responseEncourage': 'You’re doing great. Keep going at your own pace!',
   'home.mascot.responseCelebrate': 'Yay! We made another little win happen together!',
+  'home.mascot.wardrobeTitle': 'Companion wardrobe',
+  'home.mascot.wardrobeHint': 'Unlock more as you grow',
+  'home.mascot.accessoryNone': 'Original look',
+  'home.mascot.accessoryScarf': 'Cozy scarf',
+  'home.mascot.accessoryBow': 'Playful bow',
+  'home.mascot.accessoryGlasses': 'Idea glasses',
+  'home.mascot.accessoryCrown': 'Shining crown',
+  'home.mascot.accessoryLocked': 'Unlock at level {level}',
 
   // ---------------------------------------------------------------- library
   'library.title': 'My library',

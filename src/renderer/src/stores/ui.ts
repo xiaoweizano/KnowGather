@@ -8,6 +8,11 @@ export type ThemePreference = ResolvedTheme | 'system'
 export type ContentWidth = 'comfortable' | 'wide'
 export type AccentColor = 'violet' | 'mint' | 'cream' | 'sakura' | 'ocean'
 export type MotionPreference = 'full' | 'reduced' | 'off'
+export type CompanionAccessory = 'none' | 'scarf' | 'bow' | 'glasses' | 'crown'
+export const COMPANION_ACCESSORIES: ReadonlyArray<{ value: CompanionAccessory; unlockLevel: number }> = [
+  { value: 'none', unlockLevel: 1 }, { value: 'scarf', unlockLevel: 2 }, { value: 'bow', unlockLevel: 3 },
+  { value: 'glasses', unlockLevel: 5 }, { value: 'crown', unlockLevel: 8 },
+]
 
 /**
  * Companion images shipped with the app.
@@ -68,6 +73,7 @@ export const useUiStore = defineStore('ui', () => {
   const motion = ref<MotionPreference>(readMotion())
   const companionVisible = ref(readBoolean('shizhi.companion-visible', true))
   const companionStyle = ref<CompanionStyle>(readCompanionStyle())
+  const companionAccessory = ref<CompanionAccessory>(readCompanionAccessory())
   const customCompanionUrl = ref(readStorage('shizhi.companion-url') ?? '')
   const companionExperience = ref(readNumber('shizhi.companion-xp', 0, 0, 10_000_000))
   const companionLevel = computed(() => Math.floor(companionExperience.value / 100) + 1)
@@ -174,6 +180,13 @@ export const useUiStore = defineStore('ui', () => {
   function setCompanionStyle(next: CompanionStyle): void {
     companionStyle.value = next
     writeStorage('shizhi.companion-style', next)
+  }
+
+  function setCompanionAccessory(next: CompanionAccessory): void {
+    const option = COMPANION_ACCESSORIES.find((item) => item.value === next)
+    if (!option || companionLevel.value < option.unlockLevel) return
+    companionAccessory.value = next
+    writeStorage('shizhi.companion-accessory', next)
   }
 
   function setCustomCompanion(url: string): void {
@@ -361,6 +374,7 @@ export const useUiStore = defineStore('ui', () => {
     motionEnabled,
     companionVisible,
     companionStyle,
+    companionAccessory,
     customCompanionUrl,
     companionExperience,
     companionLevel,
@@ -396,6 +410,7 @@ export const useUiStore = defineStore('ui', () => {
     resetZoom,
     toggleCompanion,
     setCompanionStyle,
+    setCompanionAccessory,
     setCustomCompanion,
     awardCompanionExperience,
     clearCustomCompanion,
@@ -506,6 +521,11 @@ function readCompanionStyle(): CompanionStyle {
   return COMPANION_STYLES.includes(stored as Exclude<CompanionStyle, 'custom'>)
     ? stored as CompanionStyle
     : 'cat'
+}
+
+function readCompanionAccessory(): CompanionAccessory {
+  const stored = readStorage('shizhi.companion-accessory')
+  return COMPANION_ACCESSORIES.some((item) => item.value === stored) ? stored as CompanionAccessory : 'none'
 }
 
 function readBoolean(key: string, fallback: boolean): boolean {

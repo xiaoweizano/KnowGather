@@ -140,6 +140,14 @@ const zhCN: Messages = {
   'home.mascot.actionCelebrate': '来场小庆祝',
   'home.mascot.responseEncourage': '你已经做得很好啦，继续保持自己的节奏！',
   'home.mascot.responseCelebrate': '耶！又一起完成了一件值得开心的事！',
+  'home.mascot.wardrobeTitle': '萌宠衣柜',
+  'home.mascot.wardrobeHint': '随着成长逐步解锁',
+  'home.mascot.accessoryNone': '原本模样',
+  'home.mascot.accessoryScarf': '暖暖围巾',
+  'home.mascot.accessoryBow': '俏皮蝴蝶结',
+  'home.mascot.accessoryGlasses': '灵感眼镜',
+  'home.mascot.accessoryCrown': '闪亮皇冠',
+  'home.mascot.accessoryLocked': '成长到等级 {level} 解锁',
 
   // ---------------------------------------------------------------- library
   'library.title': '我的知识库',

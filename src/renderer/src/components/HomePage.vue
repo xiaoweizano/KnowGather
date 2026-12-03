@@ -81,6 +81,14 @@ const mascotMessage = computed(() => {
     ? t('home.mascot.todayOne', { count: todayCount.value })
     : t('home.mascot.todayNone')
 })
+const wardrobeItems = computed(() => [
+  { value: 'none' as const, unlockLevel: 1, label: t('home.mascot.accessoryNone'), symbol: '' },
+  { value: 'scarf' as const, unlockLevel: 2, label: t('home.mascot.accessoryScarf'), symbol: '🧣' },
+  { value: 'bow' as const, unlockLevel: 3, label: t('home.mascot.accessoryBow'), symbol: '🎀' },
+  { value: 'glasses' as const, unlockLevel: 5, label: t('home.mascot.accessoryGlasses'), symbol: '👓' },
+  { value: 'crown' as const, unlockLevel: 8, label: t('home.mascot.accessoryCrown'), symbol: '👑' },
+])
+
 const mascotMood = computed<'idle' | 'happy' | 'curious' | 'thinking' | 'sleepy'>(() => {
   if (companionInteraction.value === 'pet' || companionInteraction.value === 'encourage' || companionInteraction.value === 'celebrate') return 'happy'
   if (companionInteraction.value === 'focus') return 'thinking'
@@ -146,6 +154,7 @@ function journalDate(value: string): string {
         >
           <span class="home-companion-art" :class="`stage-${Math.min(4, ui.companionLevel >= 5 ? 4 : ui.companionLevel >= 3 ? 3 : ui.companionLevel >= 2 ? 2 : 1)}`">
             <ShizhiMascot compact :variant="ui.companionStyle" :src="ui.customCompanionUrl" :mood="mascotMood" />
+            <span v-if="ui.companionAccessory !== 'none'" class="home-companion-accessory" :class="`accessory-${ui.companionAccessory}`" aria-hidden="true">{{ wardrobeItems.find((item) => item.value === ui.companionAccessory)?.symbol }}</span>
             <span class="home-companion-sparkle sparkle-one" aria-hidden="true">✦</span>
             <span class="home-companion-sparkle sparkle-two" aria-hidden="true">✧</span>
             <span class="home-companion-stage-mark" aria-hidden="true">✦</span>
@@ -173,6 +182,19 @@ function journalDate(value: string): string {
             </div>
             <small>{{ t('home.mascot.nextLevel', { xp: ui.companionExperienceRemaining }) }}</small>
           </div>
+          <section class="home-companion-wardrobe" :aria-label="t('home.mascot.wardrobeTitle')">
+            <div class="home-companion-wardrobe-heading"><strong>{{ t('home.mascot.wardrobeTitle') }}</strong><small>{{ t('home.mascot.wardrobeHint') }}</small></div>
+            <div class="home-companion-wardrobe-grid">
+              <button v-for="item in wardrobeItems" :key="item.value" type="button"
+                :class="{ selected: ui.companionAccessory === item.value, locked: ui.companionLevel < item.unlockLevel }"
+                :disabled="ui.companionLevel < item.unlockLevel" :aria-pressed="ui.companionAccessory === item.value"
+                :title="ui.companionLevel < item.unlockLevel ? t('home.mascot.accessoryLocked', { level: item.unlockLevel }) : item.label"
+                @click="ui.setCompanionAccessory(item.value)">
+                <span class="wardrobe-symbol" aria-hidden="true">{{ item.symbol || '✕' }}</span><span>{{ item.label }}</span>
+                <small v-if="ui.companionLevel < item.unlockLevel">Lv.{{ item.unlockLevel }}</small>
+              </button>
+            </div>
+          </section>
           <div class="home-companion-actions">
             <button type="button" @click="interactWithCompanion('pet')">{{ t('home.mascot.actionPet') }}</button>
             <button type="button" @click="interactWithCompanion('focus')">{{ t('home.mascot.actionFocus') }}</button>
@@ -472,6 +494,12 @@ function journalDate(value: string): string {
   height: 108px;
 }
 
+.home-companion-accessory { position: absolute; z-index: 4; pointer-events: none; filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--text-primary) 18%, transparent)); line-height: 1; }
+.home-companion-accessory.accessory-scarf { right: 24px; bottom: 12px; font-size: 23px; transform: rotate(-12deg); }
+.home-companion-accessory.accessory-bow { top: 8px; right: 21px; font-size: 22px; transform: rotate(12deg); }
+.home-companion-accessory.accessory-glasses { top: 40px; left: 50%; font-size: 25px; transform: translateX(-50%); }
+.home-companion-accessory.accessory-crown { top: -1px; left: 50%; font-size: 25px; transform: translateX(-50%) rotate(-7deg); }
+
 .home-companion-sparkle {
   position: absolute;
   z-index: 2;
@@ -600,6 +628,18 @@ function journalDate(value: string): string {
   color: var(--text-tertiary);
   font-size: 9px;
 }
+
+.home-companion-wardrobe { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--border-soft); border-radius: 8px; background: var(--panel-strong); }
+.home-companion-wardrobe-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 5px; }
+.home-companion-wardrobe-heading strong { color: var(--text-secondary); font-size: 10px; }
+.home-companion-wardrobe-heading small { color: var(--text-tertiary); font-size: 8px; }
+.home-companion-wardrobe-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.home-companion-wardrobe-grid button { display: flex; min-width: 0; min-height: 43px; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; border: 1px solid var(--border-soft); border-radius: 7px; background: var(--panel-bg); color: var(--text-secondary); cursor: pointer; font: inherit; font-size: 9px; }
+.home-companion-wardrobe-grid button.selected { border-color: var(--accent); background: var(--accent-faint); color: var(--accent-strong); }
+.home-companion-wardrobe-grid button.locked { opacity: 0.48; cursor: not-allowed; }
+.home-companion-wardrobe-grid button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.home-companion-wardrobe-grid .wardrobe-symbol { min-height: 16px; font-size: 15px; }
+.home-companion-wardrobe-grid button small { color: var(--text-tertiary); font-size: 8px; }
 
 .home-companion-actions {
   display: grid;

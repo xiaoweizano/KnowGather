@@ -82,6 +82,31 @@ describe('focus, theme and companion preferences', () => {
     expect(restored.contentWidth).toBe('wide')
   })
 
+  it('unlocks companion accessories by level and persists the selected look', () => {
+    storage.setItem('shizhi.companion-xp', '100')
+    const ui = useUiStore()
+
+    expect(ui.companionLevel).toBe(2)
+    ui.setCompanionAccessory('scarf')
+    ui.setCompanionAccessory('bow')
+
+    expect(ui.companionAccessory).toBe('scarf')
+    expect(storage.getItem('shizhi.companion-accessory')).toBe('scarf')
+
+    setActivePinia(createPinia())
+    const restored = useUiStore()
+    expect(restored.companionAccessory).toBe('scarf')
+  })
+
+  it('does not allow equipping accessories before their unlock level', () => {
+    const ui = useUiStore()
+    ui.setCompanionAccessory('scarf')
+
+    expect(ui.companionLevel).toBe(1)
+    expect(ui.companionAccessory).toBe('none')
+    expect(storage.getItem('shizhi.companion-accessory')).toBeNull()
+  })
+
   it('clamps and persists zoom steps', () => {
     const ui = useUiStore()
     for (let index = 0; index < 8; index += 1) ui.adjustZoom(10)

@@ -289,7 +289,27 @@ function toggleCompanionPanel(): void {
   }
 }
 
+function cycleRoomWeather(): void {
+  roomWeather.value = roomWeather.value === 'sunny' ? 'rainy' : roomWeather.value === 'rainy' ? 'starry' : 'sunny'
+  markCompanionActivity()
+}
+
+function toggleRoomRest(): void {
+  companionResting.value = !companionResting.value
+  if (companionResting.value) {
+    interactWithCompanion('rest')
+  } else {
+    companionInteraction.value = 'idle'
+    companionMemory.value = null
+    if (companionMemoryTimer) clearTimeout(companionMemoryTimer)
+    companionMemoryTimer = undefined
+    markCompanionActivity()
+  }
+}
+
 function interactWithCompanion(action: 'pet' | 'focus' | 'rest' | 'encourage' | 'celebrate'): void {
+  if (action === 'focus') companionResting.value = false
+  if (action === 'rest') companionResting.value = true
   companionInteraction.value = action
   companionMemory.value = { action, at: Date.now() }
   if (companionMemoryTimer) clearTimeout(companionMemoryTimer)

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { translate } from '../i18n'
 import type { CompanionStyle } from '../stores/ui'
 
@@ -37,10 +37,12 @@ const props = withDefaults(defineProps<{
   variant?: CompanionStyle
   /** Attachment URL for the custom companion. */
   src?: string
+  mood?: 'idle' | 'happy' | 'curious' | 'thinking' | 'sleepy'
 }>(), {
   compact: false,
   variant: 'cat',
   src: '',
+  mood: 'idle',
 })
 
 /** Every built-in variant's artwork, keyed by the stored style name. */
@@ -51,6 +53,8 @@ const COMPANION_IMAGES: Record<Exclude<CompanionStyle, 'custom'>, string> = {
 }
 
 const happy = ref(false)
+const visible = ref(true)
+let visibilityObserver: IntersectionObserver | null = null
 
 function playHappy(): void {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -63,6 +67,20 @@ function playHappy(): void {
 function finishHappy(event: AnimationEvent): void {
   if (event.animationName === 'mascot-happy') happy.value = false
 }
+
+onMounted(() => {
+  if (typeof IntersectionObserver === 'undefined') return
+  visibilityObserver = new IntersectionObserver(([entry]) => {
+    visible.value = Boolean(entry?.isIntersecting)
+  }, { threshold: 0.05 })
+  const image = document.querySelector('.shizhi-mascot')
+  if (image) visibilityObserver.observe(image)
+})
+
+onBeforeUnmount(() => {
+  visibilityObserver?.disconnect()
+  visibilityObserver = null
+})
 
 const label = computed(() =>
   props.variant === 'custom'
@@ -85,7 +103,7 @@ const source = computed(() => {
 <template>
   <img
     class="shizhi-mascot"
-    :class="{ 'is-compact': compact, 'is-custom': variant === 'custom', 'is-happy': happy }"
+    :class="{ 'is-compact': compact, 'is-custom': variant === 'custom', 'is-happy': happy, 'is-visible': visible, [`mood-${mood}`]: !happy }"
     :src="source"
     :alt="label"
     :role="compact ? undefined : 'button'"
@@ -109,6 +127,26 @@ const source = computed(() => {
   transform-origin: 50% 85%;
   animation: mascot-idle 7.8s ease-in-out infinite;
   transition: filter 180ms ease;
+}
+
+.shizhi-mascot:not(.is-visible) {
+  animation-play-state: paused;
+}
+
+.shizhi-mascot.mood-happy:not(.is-happy) {
+  animation: mascot-mood-happy 3.2s ease-in-out infinite;
+}
+
+.shizhi-mascot.mood-curious:not(.is-happy) {
+  animation: mascot-curious 3.8s ease-in-out infinite;
+}
+
+.shizhi-mascot.mood-thinking:not(.is-happy) {
+  animation: mascot-thinking 4.6s ease-in-out infinite;
+}
+
+.shizhi-mascot.mood-sleepy:not(.is-happy) {
+  animation: mascot-sleepy 6s ease-in-out infinite;
 }
 
 .shizhi-mascot:hover {
@@ -142,6 +180,23 @@ const source = computed(() => {
   22% { transform: translateY(-2px) rotate(-1deg) scale(1.008); }
   48% { transform: translateY(0) rotate(0) scale(1); }
   72% { transform: translateY(-1px) rotate(1deg) scale(1.006); }
+}
+
+@keyframes mascot-mood-happy {
+  0%, 100% { transform: translateY(0) rotate(0) scale(1); }
+  35% { transform: translateY(-4px) rotate(-2deg) scale(1.015); }
+  65% { transform: translateY(0) rotate(2deg) scale(1); }
+}
+
+@keyframes mascot-thinking {
+  0%, 100% { transform: rotate(0) translateY(0); }
+  35% { transform: rotate(3deg) translateY(-2px); }
+  70% { transform: rotate(-2deg) translateY(-1px); }
+}
+
+@keyframes mascot-sleepy {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(2px) scale(0.99); }
 }
 
 @keyframes mascot-happy {

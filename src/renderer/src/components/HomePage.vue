@@ -109,7 +109,7 @@ function journalDate(value: string): string {
         </div>
       </div>
       <button v-if="ui.companionVisible" type="button" class="home-companion" @click="cycleGreeting">
-        <ShizhiMascot :variant="ui.companionStyle" :src="ui.customCompanionUrl" />
+        <ShizhiMascot :variant="ui.companionStyle" :src="ui.customCompanionUrl" :mood="todayCount > 0 ? 'happy' : 'curious'" />
         <span class="home-companion-bubble">{{ mascotMessage }}</span>
         <small>{{ companionTip }}</small>
       </button>

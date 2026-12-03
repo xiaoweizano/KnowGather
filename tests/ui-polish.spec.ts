@@ -119,7 +119,7 @@ describe('focus, theme and companion preferences', () => {
   })
 
   it('keeps a short-lived companion mood memory after interactions', async () => {
-    const home = readFileSync(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
+    const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
     expect(home).toContain('companionMemory.value = { action, at: Date.now() }')
     expect(home).toContain('4 * 60 * 1000')
     expect(home).toContain('if (!companionMemory.value && ambientMood.value !== \'welcome\')')

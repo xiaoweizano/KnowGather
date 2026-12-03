@@ -503,6 +503,10 @@ function journalDate(value: string): string {
 .home-companion-accessory.accessory-glasses { top: 40px; left: 50%; font-size: 25px; transform: translateX(-50%); }
 .home-companion-accessory.accessory-crown { top: -1px; left: 50%; font-size: 25px; transform: translateX(-50%) rotate(-7deg); }
 .home-companion-accessory.is-reacting { animation: companion-accessory-react 520ms var(--ease-out) both; }
+.home-companion-accessory.is-reacting.accessory-scarf { animation-name: companion-scarf-react; }
+.home-companion-accessory.is-reacting.accessory-bow { animation-name: companion-bow-react; }
+.home-companion-accessory.is-reacting.accessory-glasses { animation-name: companion-glasses-react; }
+.home-companion-accessory.is-reacting.accessory-crown { animation-name: companion-crown-react; }
 
 :global(html[data-motion="reduced"]) .home-companion-accessory.is-reacting,
 :global(html[data-motion="off"]) .home-companion-accessory.is-reacting {
@@ -518,6 +522,30 @@ function journalDate(value: string): string {
   32% { scale: 1.24; }
   58% { scale: 0.94; }
   100% { scale: 1; }
+}
+
+@keyframes companion-scarf-react {
+  0%, 100% { rotate: -12deg; }
+  35% { rotate: 8deg; }
+  68% { rotate: -20deg; }
+}
+
+@keyframes companion-bow-react {
+  0%, 100% { scale: 1; }
+  38% { scale: 1.3; }
+  66% { scale: 0.92; }
+}
+
+@keyframes companion-glasses-react {
+  0%, 100% { translate: 0 0; }
+  35% { translate: 0 -4px; }
+  70% { translate: 0 1px; }
+}
+
+@keyframes companion-crown-react {
+  0%, 100% { translate: 0 0; rotate: -7deg; }
+  32% { translate: 0 -7px; rotate: 7deg; }
+  62% { translate: 0 1px; rotate: -12deg; }
 }
 
 .home-companion-sparkle {

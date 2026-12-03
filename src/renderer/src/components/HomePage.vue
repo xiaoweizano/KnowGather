@@ -89,6 +89,8 @@ const wardrobeItems = computed(() => [
   { value: 'crown' as const, unlockLevel: 8, label: t('home.mascot.accessoryCrown'), symbol: '👑' },
 ])
 
+const companionReactionKey = ref(0)
+
 const mascotMood = computed<'idle' | 'happy' | 'curious' | 'thinking' | 'sleepy'>(() => {
   if (companionInteraction.value === 'pet' || companionInteraction.value === 'encourage' || companionInteraction.value === 'celebrate') return 'happy'
   if (companionInteraction.value === 'focus') return 'thinking'
@@ -108,6 +110,7 @@ function toggleCompanionPanel(): void {
 
 function interactWithCompanion(action: 'pet' | 'focus' | 'rest' | 'encourage' | 'celebrate'): void {
   companionInteraction.value = action
+  companionReactionKey.value += 1
 }
 
 /** The home page is about today, so its primary action writes today's entry. */
@@ -154,7 +157,7 @@ function journalDate(value: string): string {
         >
           <span class="home-companion-art" :class="`stage-${Math.min(4, ui.companionLevel >= 5 ? 4 : ui.companionLevel >= 3 ? 3 : ui.companionLevel >= 2 ? 2 : 1)}`">
             <ShizhiMascot compact :variant="ui.companionStyle" :src="ui.customCompanionUrl" :mood="mascotMood" />
-            <span v-if="ui.companionAccessory !== 'none'" class="home-companion-accessory" :class="`accessory-${ui.companionAccessory}`" aria-hidden="true">{{ wardrobeItems.find((item) => item.value === ui.companionAccessory)?.symbol }}</span>
+            <span v-if="ui.companionAccessory !== 'none'" :key="companionReactionKey" class="home-companion-accessory is-reacting" :class="`accessory-${ui.companionAccessory}`" aria-hidden="true">{{ wardrobeItems.find((item) => item.value === ui.companionAccessory)?.symbol }}</span>
             <span class="home-companion-sparkle sparkle-one" aria-hidden="true">✦</span>
             <span class="home-companion-sparkle sparkle-two" aria-hidden="true">✧</span>
             <span class="home-companion-stage-mark" aria-hidden="true">✦</span>
@@ -499,6 +502,23 @@ function journalDate(value: string): string {
 .home-companion-accessory.accessory-bow { top: 8px; right: 21px; font-size: 22px; transform: rotate(12deg); }
 .home-companion-accessory.accessory-glasses { top: 40px; left: 50%; font-size: 25px; transform: translateX(-50%); }
 .home-companion-accessory.accessory-crown { top: -1px; left: 50%; font-size: 25px; transform: translateX(-50%) rotate(-7deg); }
+.home-companion-accessory.is-reacting { animation: companion-accessory-react 520ms var(--ease-out) both; }
+
+:global(html[data-motion="reduced"]) .home-companion-accessory.is-reacting,
+:global(html[data-motion="off"]) .home-companion-accessory.is-reacting {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-companion-accessory.is-reacting { animation: none; }
+}
+
+@keyframes companion-accessory-react {
+  0% { scale: 1; }
+  32% { scale: 1.24; }
+  58% { scale: 0.94; }
+  100% { scale: 1; }
+}
 
 .home-companion-sparkle {
   position: absolute;

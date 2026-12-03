@@ -54,6 +54,7 @@ const COMPANION_IMAGES: Record<Exclude<CompanionStyle, 'custom'>, string> = {
 
 const happy = ref(false)
 const visible = ref(true)
+const mascotElement = ref<HTMLImageElement | null>(null)
 let visibilityObserver: IntersectionObserver | null = null
 
 function playHappy(): void {
@@ -73,8 +74,7 @@ onMounted(() => {
   visibilityObserver = new IntersectionObserver(([entry]) => {
     visible.value = Boolean(entry?.isIntersecting)
   }, { threshold: 0.05 })
-  const image = document.querySelector('.shizhi-mascot')
-  if (image) visibilityObserver.observe(image)
+  if (mascotElement.value) visibilityObserver.observe(mascotElement.value)
 })
 
 onBeforeUnmount(() => {
@@ -102,6 +102,7 @@ const source = computed(() => {
 
 <template>
   <img
+    ref="mascotElement"
     class="shizhi-mascot"
     :class="{ 'is-compact': compact, 'is-custom': variant === 'custom', 'is-happy': happy, 'is-visible': visible, [`mood-${mood}`]: !happy }"
     :src="source"

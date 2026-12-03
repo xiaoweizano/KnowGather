@@ -350,19 +350,19 @@ onBeforeUnmount(() => document.removeEventListener('keydown', handleWorkspaceSho
 
 .utility-bar {
   display: flex;
-  height: 48px;
+  height: 40px;
   flex: 0 0 auto;
   align-items: center;
-  gap: 8px;
-  padding: 0 21px;
+  gap: 7px;
+  padding: 0 18px;
   border-bottom: 1px solid var(--divider-soft);
   background: var(--panel-strong);
 }
 
 .workspace-brand {
   display: grid;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   place-items: center;
   border: 0;
   background: transparent;
@@ -371,8 +371,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', handleWorkspaceSho
 
 .mini-logo {
   display: grid;
-  width: 27px;
-  height: 27px;
+  width: 25px;
+  height: 25px;
   place-items: center;
   border: 1px solid var(--accent-soft-border);
   border-radius: 8px;
@@ -390,8 +390,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', handleWorkspaceSho
 .avatar-button {
   position: relative;
   display: grid;
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   place-items: center;
   border: 0;
   border-radius: 9px;
@@ -543,8 +543,21 @@ onBeforeUnmount(() => document.removeEventListener('keydown', handleWorkspaceSho
 
 @media (max-width: 1150px) {
   .utility-bar {
-    padding-right: 14px;
-    padding-left: 14px;
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+}
+
+@media (max-width: 640px) {
+  .utility-bar {
+    height: 36px;
+    gap: 4px;
+  }
+
+  .utility-button,
+  .avatar-button {
+    width: 28px;
+    height: 28px;
   }
 }
 </style>

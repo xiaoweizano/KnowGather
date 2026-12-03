@@ -118,6 +118,20 @@ describe('focus, theme and companion preferences', () => {
     expect(storage.getItem('shizhi.zoom')).toBe('80')
   })
 
+  it('wires distinct one-shot mascot reactions to home interactions', async () => {
+    const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
+    const mascot = await readFile(new URL('../src/renderer/src/components/ShizhiMascot.vue', import.meta.url), 'utf8')
+
+    expect(home).toContain(':reaction="companionInteraction"')
+    expect(home).toContain(':reaction-key="companionReactionKey"')
+    for (const reaction of ['pet', 'focus', 'rest', 'encourage', 'celebrate']) {
+      expect(mascot).toContain(`reaction-${reaction}`)
+      expect(mascot).toContain(`mascot-${reaction === 'pet' ? 'petted' : reaction}`)
+    }
+    expect(mascot).toContain("document.documentElement.dataset.motion === 'reduced'")
+    expect(mascot).toContain("document.documentElement.dataset.motion === 'off'")
+  })
+
   it('keeps a global reduced-motion contract', async () => {
     const css = await readFile(new URL('../src/renderer/src/styles/base.css', import.meta.url), 'utf8')
     expect(css).toContain('@media (prefers-reduced-motion: reduce)')

@@ -244,7 +244,7 @@ function journalDate(value: string): string {
           @click="toggleCompanionPanel"
         >
           <span class="home-companion-art" :class="`stage-${Math.min(4, ui.companionLevel >= 5 ? 4 : ui.companionLevel >= 3 ? 3 : ui.companionLevel >= 2 ? 2 : 1)}`">
-            <ShizhiMascot compact :variant="ui.companionStyle" :src="ui.customCompanionUrl" :mood="mascotMood" />
+            <ShizhiMascot compact :variant="ui.companionStyle" :src="ui.customCompanionUrl" :mood="mascotMood" :reaction="companionInteraction" :reaction-key="companionReactionKey" />
             <span v-if="ui.companionAccessory !== 'none'" :key="companionReactionKey" class="home-companion-accessory is-reacting" :class="`accessory-${ui.companionAccessory}`" aria-hidden="true">{{ wardrobeItems.find((item) => item.value === ui.companionAccessory)?.symbol }}</span>
             <span class="home-companion-sparkle sparkle-one" aria-hidden="true">✦</span>
             <span class="home-companion-sparkle sparkle-two" aria-hidden="true">✧</span>

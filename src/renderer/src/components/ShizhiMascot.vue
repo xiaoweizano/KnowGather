@@ -38,13 +38,18 @@ const props = withDefaults(defineProps<{
   /** Attachment URL for the custom companion. */
   src?: string
   mood?: 'idle' | 'happy' | 'curious' | 'thinking' | 'sleepy'
-  /** Increment to play a one-shot celebration without requiring a click. */
+  reaction?: 'idle' | 'pet' | 'focus' | 'rest' | 'encourage' | 'celebrate'
+  /** Increment to play a one-shot reaction when an interaction occurs. */
+  reactionKey?: number
+  /** Backward-compatible alias for a celebration reaction. */
   celebrationKey?: number
 }>(), {
   compact: false,
   variant: 'cat',
   src: '',
   mood: 'idle',
+  reaction: 'idle',
+  reactionKey: 0,
 })
 
 /** Every built-in variant's artwork, keyed by the stored style name. */
@@ -55,24 +60,49 @@ const COMPANION_IMAGES: Record<Exclude<CompanionStyle, 'custom'>, string> = {
 }
 
 const happy = ref(false)
+const activeReaction = ref<'pet' | 'focus' | 'rest' | 'encourage' | 'celebrate' | null>(null)
 const visible = ref(true)
+let reactionResetTimer: ReturnType<typeof setTimeout> | undefined
 const mascotElement = ref<HTMLImageElement | null>(null)
 let visibilityObserver: IntersectionObserver | null = null
 
-function playHappy(): void {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches
+function motionIsReduced(): boolean {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
     || document.documentElement.dataset.motion === 'off'
     || document.documentElement.dataset.motion === 'reduced'
-    || happy.value) return
+}
+
+function playHappy(): void {
+  if (motionIsReduced() || happy.value) return
+  activeReaction.value = null
   happy.value = true
+}
+
+function playReaction(): void {
+  if (motionIsReduced() || props.reaction === 'idle') return
+  const reaction = props.reaction
+  if (reactionResetTimer) clearTimeout(reactionResetTimer)
+  happy.value = false
+  activeReaction.value = reaction
+  reactionResetTimer = setTimeout(() => {
+    activeReaction.value = null
+    reactionResetTimer = undefined
+  }, 900)
 }
 
 function finishHappy(event: AnimationEvent): void {
   if (event.animationName === 'mascot-happy') happy.value = false
 }
 
+watch(() => props.reactionKey, (value, previous) => {
+  if (value !== undefined && previous !== undefined && value !== previous) playReaction()
+})
+
 watch(() => props.celebrationKey, (value, previous) => {
-  if (value !== undefined && previous !== undefined && value !== previous) playHappy()
+  if (value !== undefined && previous !== undefined && value !== previous) {
+    activeReaction.value = null
+    playHappy()
+  }
 })
 
 onMounted(() => {
@@ -86,6 +116,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   visibilityObserver?.disconnect()
   visibilityObserver = null
+  if (reactionResetTimer) clearTimeout(reactionResetTimer)
 })
 
 const label = computed(() =>
@@ -110,7 +141,7 @@ const source = computed(() => {
   <img
     ref="mascotElement"
     class="shizhi-mascot"
-    :class="{ 'is-compact': compact, 'is-custom': variant === 'custom', 'is-happy': happy, 'is-visible': visible, [`mood-${mood}`]: !happy }"
+    :class="{ 'is-compact': compact, 'is-custom': variant === 'custom', 'is-happy': happy, 'is-visible': visible, [`mood-${mood}`]: !happy && !activeReaction, [`reaction-${activeReaction}`]: Boolean(activeReaction) }"
     :src="source"
     :alt="label"
     :role="compact ? undefined : 'button'"
@@ -159,6 +190,26 @@ const source = computed(() => {
 .shizhi-mascot:hover {
   filter: drop-shadow(0 10px 16px rgba(88, 72, 132, 0.2));
   animation: mascot-curious 1.15s ease-in-out;
+}
+
+.shizhi-mascot.reaction-pet {
+  animation: mascot-petted 560ms ease-in-out;
+}
+
+.shizhi-mascot.reaction-focus {
+  animation: mascot-focus 680ms ease-in-out;
+}
+
+.shizhi-mascot.reaction-rest {
+  animation: mascot-rest 760ms ease-in-out;
+}
+
+.shizhi-mascot.reaction-encourage {
+  animation: mascot-encourage 620ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.shizhi-mascot.reaction-celebrate {
+  animation: mascot-celebrate 820ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .shizhi-mascot.is-happy {
@@ -212,6 +263,39 @@ const source = computed(() => {
   52% { transform: translateY(0) scale(0.98) rotate(4deg); }
   76% { transform: translateY(-5px) scale(1.02) rotate(-2deg); }
   100% { transform: translateY(0) scale(1) rotate(0); }
+}
+
+@keyframes mascot-petted {
+  0%, 100% { transform: rotate(0) translateY(0) scale(1); }
+  22% { transform: rotate(-8deg) translateY(-3px) scale(1.025); }
+  48% { transform: rotate(7deg) translateY(0) scale(1.015); }
+  72% { transform: rotate(-4deg) translateY(-1px); }
+}
+
+@keyframes mascot-focus {
+  0%, 100% { transform: translateY(0) rotate(0) scale(1); }
+  35% { transform: translateY(-2px) rotate(-3deg) scale(1.015); }
+  70% { transform: translateY(1px) rotate(2deg) scale(0.995); }
+}
+
+@keyframes mascot-rest {
+  0%, 100% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(3px) scale(0.975); }
+  72% { transform: translateY(1px) scale(0.99); }
+}
+
+@keyframes mascot-encourage {
+  0%, 100% { transform: translateY(0) scale(1); }
+  32% { transform: translateY(-10px) scale(1.035); }
+  58% { transform: translateY(0) scale(0.985); }
+  80% { transform: translateY(-3px) scale(1.015); }
+}
+
+@keyframes mascot-celebrate {
+  0%, 100% { transform: translateY(0) rotate(0) scale(1); }
+  25% { transform: translateY(-12px) rotate(-9deg) scale(1.06); }
+  50% { transform: translateY(0) rotate(8deg) scale(0.98); }
+  75% { transform: translateY(-6px) rotate(-4deg) scale(1.025); }
 }
 
 @keyframes mascot-curious {

@@ -121,7 +121,7 @@
 .shizhi-editor li {
   margin: 0.18em 0;
   padding-left: 0.18em;
-  line-height: var(--editor-line-height, 1.56);
+  line-height: var(--editor-line-height, 1.75);
 }
 
 .shizhi-editor li > p {

@@ -1532,7 +1532,7 @@ function testFailureText(result: { message?: string; code?: AiTestFailureCode })
   background: var(--panel-strong);
   cursor: pointer;
   text-align: left;
-  transition: border-color var(--motion-fast) var(--ease-out), background var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out);
+  transition: border-color var(--motion-fast) var(--ease-out), background var(--motion-fast) var(--ease-out);
 }
 
 .nav-icon {
@@ -2018,7 +2018,7 @@ function testFailureText(result: { message?: string; code?: AiTestFailureCode })
   color: var(--text-secondary);
   cursor: pointer;
   font-size: 10px;
-  transition: border-color var(--motion-fast) var(--ease-out), background var(--motion-fast) var(--ease-out);
+  transition: border-color var(--motion-fast) var(--ease-out), background var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out);
 }
 
 .companion-option:hover {

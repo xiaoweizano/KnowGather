@@ -86,10 +86,18 @@ const source = computed(() => {
   object-fit: contain;
   filter: drop-shadow(0 8px 10px rgba(88, 72, 132, 0.12));
   user-select: none;
-  transform-origin: 50% 85%;\n  animation: mascot-idle 6.8s ease-in-out infinite;\n  will-change: transform;\n  transition: filter 180ms ease;
+  transform-origin: 50% 85%;
+  animation: mascot-idle 6.8s ease-in-out infinite;
+  will-change: transform;
+  transition: filter 180ms ease;
 }
 
-.shizhi-mascot:hover {\n  filter: drop-shadow(0 10px 16px rgba(88, 72, 132, 0.2));\n  animation: mascot-curious 1.15s ease-in-out;\n}\n\n.shizhi-mascot.is-compact {
+.shizhi-mascot:hover {
+  filter: drop-shadow(0 10px 16px rgba(88, 72, 132, 0.2));
+  animation: mascot-curious 1.15s ease-in-out;
+}
+
+.shizhi-mascot.is-compact {
   width: 64px;
   height: 64px;
 }
@@ -100,14 +108,23 @@ const source = computed(() => {
   border-radius: 10px;
 }
 
-@keyframes mascot-breathe {
-  0%, 100% { transform: translateY(0) scale(1); }
-  50% { transform: translateY(-2px) scale(1.012); }
+@keyframes mascot-idle {
+  0%, 100% { transform: translateY(0) rotate(0) scale(1); }
+  22% { transform: translateY(-2px) rotate(-1deg) scale(1.008); }
+  48% { transform: translateY(0) rotate(0) scale(1); }
+  72% { transform: translateY(-1px) rotate(1deg) scale(1.006); }
+}
+
+@keyframes mascot-curious {
+  0%, 100% { transform: rotate(0) translateY(0); }
+  35% { transform: rotate(-4deg) translateY(-5px); }
+  70% { transform: rotate(3deg) translateY(-2px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .shizhi-mascot {
-    animation: none;\n    transition: none;
+    animation: none;
+    transition: none;
   }
 }
 </style>

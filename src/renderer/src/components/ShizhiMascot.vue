@@ -86,10 +86,10 @@ const source = computed(() => {
   object-fit: contain;
   filter: drop-shadow(0 8px 10px rgba(88, 72, 132, 0.12));
   user-select: none;
-  animation: mascot-breathe 5.5s ease-in-out infinite;
+  transform-origin: 50% 85%;\n  animation: mascot-idle 6.8s ease-in-out infinite;\n  will-change: transform;\n  transition: filter 180ms ease;
 }
 
-.shizhi-mascot.is-compact {
+.shizhi-mascot:hover {\n  filter: drop-shadow(0 10px 16px rgba(88, 72, 132, 0.2));\n  animation: mascot-curious 1.15s ease-in-out;\n}\n\n.shizhi-mascot.is-compact {
   width: 64px;
   height: 64px;
 }
@@ -107,7 +107,7 @@ const source = computed(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .shizhi-mascot {
-    animation: none;
+    animation: none;\n    transition: none;
   }
 }
 </style>

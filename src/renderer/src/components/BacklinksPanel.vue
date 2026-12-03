@@ -63,7 +63,6 @@ watch(() => [props.kind, props.recordId] as const, load)
 <style scoped>
 .backlinks {
   flex: 0 0 auto;
-  flex: 0 0 auto;
   max-height: 112px;
   overflow-y: auto;
   padding: 5px 18px 7px;

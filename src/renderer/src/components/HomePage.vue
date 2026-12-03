@@ -245,7 +245,7 @@ function journalDate(value: string): string {
 .home-hero h1 {
   margin: 8px 0 6px;
   color: var(--text-primary);
-  font-size: 25px;
+  font-size: 28px;
   letter-spacing: -0.02em;
 }
 
@@ -306,7 +306,7 @@ function journalDate(value: string): string {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  padding: 10px 12px 12px;
+  padding: 8px 10px 10px;
   border: 1px solid var(--accent-soft-border);
   border-radius: 14px;
   background: color-mix(in srgb, var(--panel-strong) 86%, transparent);
@@ -315,7 +315,7 @@ function journalDate(value: string): string {
 }
 
 .home-companion :deep(.shizhi-mascot) {
-  width: 118px;
+  width: 108px;
 }
 
 .home-companion-bubble {
@@ -359,7 +359,7 @@ function journalDate(value: string): string {
 
 .home-stat strong {
   color: var(--text-primary);
-  font-size: 20px;
+  font-size: 18px;
   font-variant-numeric: tabular-nums;
 }
 

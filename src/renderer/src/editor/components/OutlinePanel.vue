@@ -111,8 +111,8 @@ defineExpose({ refresh })
 <style scoped>
 .outline-panel {
   display: flex;
-  width: 264px;
-  flex: 0 0 264px;
+  width: clamp(220px, 22vw, 264px);
+  flex: 0 0 clamp(220px, 22vw, 264px);
   flex-direction: column;
   min-height: 0;
   border-left: 1px solid var(--divider-soft);
@@ -267,9 +267,28 @@ defineExpose({ refresh })
   line-height: 1.6;
 }
 
+/* On compact windows the outline becomes an overlay instead of disappearing.
+   The status-bar toggle remains available, while the writing canvas keeps its
+   full width underneath the panel. */
 @media (max-width: 1180px) {
   .outline-panel {
-    display: none;
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 12;
+    width: min(264px, 42vw);
+    min-width: 208px;
+    flex: 0 0 auto;
+    border-left: 1px solid var(--border-soft);
+    box-shadow: var(--shadow-float);
+  }
+}
+
+@media (max-width: 640px) {
+  .outline-panel {
+    width: min(248px, 62vw);
+    min-width: 190px;
   }
 }
 </style>

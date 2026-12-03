@@ -68,7 +68,7 @@ const dayPhase = computed<'morning' | 'lateMorning' | 'middayRest' | 'afternoon'
   if (hour >= 18 && hour < 22) return 'evening'
   return 'night'
 })
-const routineMessage = computed(() => t(`home.mascot.routine.${dayPhase.value}`))
+const routineMessage = computed(() => t(`home.mascot.routine.${dayPhase.value}` as 'home.mascot.routine.morning' | 'home.mascot.routine.lateMorning' | 'home.mascot.routine.middayRest' | 'home.mascot.routine.afternoon' | 'home.mascot.routine.evening' | 'home.mascot.routine.night'))
 const goalRows = computed(() => {
   const settings = settingsStore.settings
   const todayJournals = journalsForLocalDate(documentStore.journals)
@@ -123,9 +123,9 @@ const mascotMessage = computed(() => {
   if (companionInteraction.value === 'focus') return t('home.mascot.responseFocus')
   if (companionInteraction.value === 'rest') return t('home.mascot.responseRest')
   if (ambientMessage.value) return ambientMessage.value
-  return routineMessage.value || (todayCount.value > 0
+  return todayCount.value > 0
     ? t('home.mascot.todayOne', { count: todayCount.value })
-    : t('home.mascot.todayNone'))
+    : routineMessage.value
 })
 const wardrobeItems = computed(() => [
   { value: 'none' as const, unlockLevel: 1, label: t('home.mascot.accessoryNone'), symbol: '' },
@@ -141,8 +141,9 @@ const mascotMood = computed<'idle' | 'happy' | 'curious' | 'thinking' | 'sleepy'
   if (companionInteraction.value === 'pet' || companionInteraction.value === 'encourage' || companionInteraction.value === 'celebrate') return 'happy'
   if (companionInteraction.value === 'focus') return 'thinking'
   if (companionInteraction.value === 'rest') return 'sleepy'
-  if (ambientMood.value === 'sleepy' || dayPhase.value === 'middayRest' || dayPhase.value === 'night') return 'sleepy'
+  if (ambientMood.value === 'sleepy') return 'sleepy'
   if (ambientMood.value === 'welcome' || ambientMood.value === 'welcomeLong' || ambientMood.value === 'celebrate') return 'happy'
+  if (dayPhase.value === 'middayRest' || dayPhase.value === 'night') return 'sleepy'
   if (ambientMood.value === 'steady') return 'happy'
   if (ambientMood.value === 'thinking') return 'thinking'
   if (ambientMood.value === 'curious') return 'curious'
@@ -162,7 +163,7 @@ function scheduleAmbientBeat(): void {
   const delay = 24000 + Math.round(Math.random() * 16000)
   ambientTimer = setTimeout(() => {
     if (companionMemory.value) return
-    if (dayPhase.value === 'middayRest' || dayPhase.value === 'night' || Date.now() - idleSince >= 8 * 60 * 1000) {
+    if (Date.now() - idleSince >= 8 * 60 * 1000) {
       ambientMood.value = 'sleepy'
     } else {
       ambientMood.value = Math.random() > 0.5 ? 'curious' : 'thinking'

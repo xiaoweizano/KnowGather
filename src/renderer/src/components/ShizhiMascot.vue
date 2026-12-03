@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { translate } from '../i18n'
 import type { CompanionStyle } from '../stores/ui'
 
@@ -50,6 +50,19 @@ const COMPANION_IMAGES: Record<Exclude<CompanionStyle, 'custom'>, string> = {
   chick, seal, dino, dragon, robot,
 }
 
+const happy = ref(false)
+
+function playHappy(): void {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    || document.documentElement.dataset.motion === 'off'
+    || happy.value) return
+  happy.value = true
+}
+
+function finishHappy(event: AnimationEvent): void {
+  if (event.animationName === 'mascot-happy') happy.value = false
+}
+
 const label = computed(() =>
   props.variant === 'custom'
     ? translate('mascot.customAlt')
@@ -71,10 +84,12 @@ const source = computed(() => {
 <template>
   <img
     class="shizhi-mascot"
-    :class="{ 'is-compact': compact, 'is-custom': variant === 'custom' }"
+    :class="{ 'is-compact': compact, 'is-custom': variant === 'custom', 'is-happy': happy }"
     :src="source"
-    :alt="label"
+     :alt="label"
     draggable="false"
+    @click="playHappy"
+    @animationend="finishHappy"
   />
 </template>
 
@@ -96,6 +111,10 @@ const source = computed(() => {
   animation: mascot-curious 1.15s ease-in-out;
 }
 
+.shizhi-mascot.is-happy {
+  animation: mascot-happy 620ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
 .shizhi-mascot.is-compact {
   width: 64px;
   height: 64px;
@@ -112,6 +131,14 @@ const source = computed(() => {
   22% { transform: translateY(-2px) rotate(-1deg) scale(1.008); }
   48% { transform: translateY(0) rotate(0) scale(1); }
   72% { transform: translateY(-1px) rotate(1deg) scale(1.006); }
+}
+
+@keyframes mascot-happy {
+  0% { transform: translateY(0) scale(1) rotate(0); }
+  28% { transform: translateY(-13px) scale(1.045) rotate(-5deg); }
+  52% { transform: translateY(0) scale(0.98) rotate(4deg); }
+  76% { transform: translateY(-5px) scale(1.02) rotate(-2deg); }
+  100% { transform: translateY(0) scale(1) rotate(0); }
 }
 
 @keyframes mascot-curious {

@@ -2023,6 +2023,17 @@ function testFailureText(result: { message?: string; code?: AiTestFailureCode })
 
 .companion-option:hover {
   border-color: var(--accent-soft-border);
+  background: var(--panel-muted);
+  transform: translateY(-2px);
+}
+
+.companion-option:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.companion-option:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
 .companion-option.active {

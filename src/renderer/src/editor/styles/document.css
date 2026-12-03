@@ -484,6 +484,11 @@
   color: #c6baff;
 }
 
+:root[data-theme="dark"] .shizhi-editor .shizhi-attachment-card:hover {
+  border-color: #62568a;
+  background: #332d49;
+}
+
 :root[data-theme="dark"] .shizhi-editor a {
   color: #b5a9ff;
 }

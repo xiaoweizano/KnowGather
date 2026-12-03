@@ -140,6 +140,23 @@ function journalDate(value: string): string {
         </button>
         <div v-if="companionPanelOpen" class="home-companion-panel">
           <span class="home-companion-panel-title">{{ t('home.mascot.panelTitle') }}</span>
+          <div class="home-companion-growth">
+            <div class="home-companion-growth-heading">
+              <strong>{{ t('home.mascot.level', { level: ui.companionLevel }) }}</strong>
+              <span>{{ ui.companionExperience }} XP</span>
+            </div>
+            <div
+              class="home-companion-growth-track"
+              role="progressbar"
+              :aria-label="t('home.mascot.progress')"
+              :aria-valuemin="0"
+              :aria-valuemax="100"
+              :aria-valuenow="ui.companionExperienceProgress"
+            >
+              <span :style="{ width: `${ui.companionExperienceProgress}%` }" />
+            </div>
+            <small>{{ t('home.mascot.nextLevel', { xp: ui.companionExperienceRemaining }) }}</small>
+          </div>
           <div class="home-companion-actions">
             <button type="button" @click="interactWithCompanion('pet')">{{ t('home.mascot.actionPet') }}</button>
             <button type="button" @click="interactWithCompanion('focus')">{{ t('home.mascot.actionFocus') }}</button>
@@ -407,6 +424,48 @@ function journalDate(value: string): string {
   color: var(--text-secondary);
   font-size: 10px;
   font-weight: 650;
+}
+
+.home-companion-growth {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--panel-muted);
+}
+
+.home-companion-growth-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text-secondary);
+  font-size: 10px;
+}
+
+.home-companion-growth-heading strong {
+  color: var(--accent-strong);
+  font-weight: 650;
+}
+
+.home-companion-growth-track {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--border-soft);
+}
+
+.home-companion-growth-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 240ms var(--ease-out);
+}
+
+.home-companion-growth small {
+  color: var(--text-tertiary);
+  font-size: 9px;
 }
 
 .home-companion-actions {

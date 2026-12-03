@@ -129,6 +129,9 @@ const enUS: Messages = {
   'home.mascot.responsePet': 'Hehe, that tickles!',
   'home.mascot.responseFocus': 'Let’s focus on just one thing at a time.',
   'home.mascot.responseRest': 'Phew… a little pause is always okay.',
+  'home.mascot.level': 'Level {level}',
+  'home.mascot.progress': 'Companion growth progress',
+  'home.mascot.nextLevel': '{xp} XP to next level · Earn XP by saving your work',
 
   // ---------------------------------------------------------------- library
   'library.title': 'My library',

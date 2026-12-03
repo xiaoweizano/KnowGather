@@ -24,6 +24,7 @@ watch(() => documentStore.saveState.phase, (phase, previous) => {
   const now = Date.now()
   if (now - lastCelebrationAt < 30_000) return
   lastCelebrationAt = now
+  ui.awardCompanionExperience()
   celebrationKey.value += 1
 })
 const companionMood = computed<'idle' | 'thinking' | 'curious'>(() => {

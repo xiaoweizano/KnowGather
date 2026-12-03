@@ -129,6 +129,9 @@ const zhCN: Messages = {
   'home.mascot.responsePet': '嘿嘿，被你摸到了！',
   'home.mascot.responseFocus': '好，我们专心完成眼前这一件事。',
   'home.mascot.responseRest': '呼……放松一下，再继续也不迟。',
+  'home.mascot.level': '成长等级 {level}',
+  'home.mascot.progress': '萌宠成长进度',
+  'home.mascot.nextLevel': '距离下一级还差 {xp} XP · 成功保存可获得经验',
 
   // ---------------------------------------------------------------- library
   'library.title': '我的知识库',

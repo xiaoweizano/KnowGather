@@ -69,6 +69,19 @@ export const useUiStore = defineStore('ui', () => {
   const companionVisible = ref(readBoolean('shizhi.companion-visible', true))
   const companionStyle = ref<CompanionStyle>(readCompanionStyle())
   const customCompanionUrl = ref(readStorage('shizhi.companion-url') ?? '')
+  const companionExperience = ref(readNumber('shizhi.companion-xp', 0, 0, 10_000_000))
+  const companionLevel = computed(() => Math.floor(companionExperience.value / 100) + 1)
+  const companionExperienceProgress = computed(() => companionExperience.value % 100)
+  const companionExperienceRemaining = computed(() => 100 - companionExperienceProgress.value)
+  const companionDailyExperience = ref(readNumber('shizhi.companion-daily-xp', 0, 0, 25))
+  const companionExperienceDay = ref(readStorage('shizhi.companion-xp-day') ?? localDayKey())
+  const companionLastRewardAt = ref(readNumber('shizhi.companion-last-reward', 0, 0, Number.MAX_SAFE_INTEGER))
+  if (companionExperienceDay.value !== localDayKey()) {
+    companionExperienceDay.value = localDayKey()
+    companionDailyExperience.value = 0
+    writeStorage('shizhi.companion-xp-day', companionExperienceDay.value)
+    writeStorage('shizhi.companion-daily-xp', '0')
+  }
   const contentWidth = ref<ContentWidth>(readContentWidth())
   const zoom = ref(readZoom())
   const sidebarWidth = ref(readSidebarWidth())
@@ -167,6 +180,31 @@ export const useUiStore = defineStore('ui', () => {
     customCompanionUrl.value = url
     writeStorage('shizhi.companion-url', url)
     if (url) setCompanionStyle('custom')
+  }
+
+  /**
+   * Reward real writing progress, not repeated mascot clicks. Successful saves
+   * earn 5 XP, with a five-minute cooldown and a 25 XP local-day cap.
+   */
+  function awardCompanionExperience(): number {
+    const today = localDayKey()
+    if (companionExperienceDay.value !== today) {
+      companionExperienceDay.value = today
+      companionDailyExperience.value = 0
+      writeStorage('shizhi.companion-xp-day', today)
+      writeStorage('shizhi.companion-daily-xp', '0')
+    }
+    const now = Date.now()
+    if (now - companionLastRewardAt.value < 5 * 60 * 1000) return 0
+    const earned = Math.min(5, 25 - companionDailyExperience.value)
+    if (earned <= 0) return 0
+    companionExperience.value += earned
+    companionDailyExperience.value += earned
+    companionLastRewardAt.value = now
+    writeStorage('shizhi.companion-xp', String(companionExperience.value))
+    writeStorage('shizhi.companion-daily-xp', String(companionDailyExperience.value))
+    writeStorage('shizhi.companion-last-reward', String(now))
+    return earned
   }
 
   function clearCustomCompanion(): void {
@@ -324,6 +362,11 @@ export const useUiStore = defineStore('ui', () => {
     companionVisible,
     companionStyle,
     customCompanionUrl,
+    companionExperience,
+    companionLevel,
+    companionExperienceProgress,
+    companionExperienceRemaining,
+    companionDailyExperience,
     contentWidth,
     zoom,
     sidebarWidth,
@@ -354,6 +397,7 @@ export const useUiStore = defineStore('ui', () => {
     toggleCompanion,
     setCompanionStyle,
     setCustomCompanion,
+    awardCompanionExperience,
     clearCustomCompanion,
     toggleContentWidth,
     setContentWidth,
@@ -412,6 +456,13 @@ function clampNumber(value: number, min: number, max: number, precision = 0): nu
   if (!Number.isFinite(value)) return min
   const clamped = Math.min(max, Math.max(min, value))
   return precision > 0 ? Math.round(clamped / precision) * precision : Math.round(clamped)
+}
+
+function localDayKey(date = new Date()): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
 }
 
 function readSidebarWidth(): number {

@@ -118,6 +118,15 @@ describe('focus, theme and companion preferences', () => {
     expect(storage.getItem('shizhi.zoom')).toBe('80')
   })
 
+  it('keeps a short-lived companion mood memory after interactions', async () => {
+    const home = readFileSync(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
+    expect(home).toContain('companionMemory.value = { action, at: Date.now() }')
+    expect(home).toContain('4 * 60 * 1000')
+    expect(home).toContain('if (!companionMemory.value && ambientMood.value !== \'welcome\')')
+    expect(home).toContain('v-if="companionMemoryHint"')
+    expect(home).not.toContain("companionInteraction.value = 'idle'\n    markCompanionActivity()")
+  })
+
   it('wires distinct one-shot mascot reactions to home interactions', async () => {
     const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
     const mascot = await readFile(new URL('../src/renderer/src/components/ShizhiMascot.vue', import.meta.url), 'utf8')

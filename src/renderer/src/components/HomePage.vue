@@ -29,6 +29,7 @@ const activity = computed(() => documentStore.activity)
 const activityLoaded = computed(() => documentStore.activityLoaded)
 const companionPanelOpen = ref(false)
 const companionInteraction = ref<'idle' | 'pet' | 'focus' | 'rest' | 'encourage' | 'celebrate'>('idle')
+const companionMemory = ref<{ action: Exclude<typeof companionInteraction.value, 'idle'>; at: number } | null>(null)
 const ambientMood = ref<'awake' | 'curious' | 'thinking' | 'sleepy' | 'welcome'>('awake')
 const ambientMessage = computed(() => {
   if (ambientMood.value === 'sleepy') return t('home.mascot.ambientSleepy')
@@ -40,6 +41,7 @@ const ambientMessage = computed(() => {
 let idleSince = Date.now()
 let ambientTimer: ReturnType<typeof setTimeout> | undefined
 let ambientResetTimer: ReturnType<typeof setTimeout> | undefined
+let companionMemoryTimer: ReturnType<typeof setTimeout> | undefined
 let hiddenAt: number | undefined
 let lastWelcomeAt = 0
 
@@ -84,6 +86,17 @@ const companionTip = computed(() => {
   return t('home.mascot.tip3')
 })
 
+const companionMemoryHint = computed(() => {
+  const memory = companionMemory.value
+  if (!memory) return ''
+  const actionLabel = memory.action === 'pet' ? t('home.mascot.actionPet')
+    : memory.action === 'focus' ? t('home.mascot.actionFocus')
+      : memory.action === 'rest' ? t('home.mascot.actionRest')
+        : memory.action === 'encourage' ? t('home.mascot.actionEncourage')
+          : t('home.mascot.actionCelebrate')
+  return t('home.mascot.memoryHint', { action: actionLabel })
+})
+
 const mascotMessage = computed(() => {
   if (companionInteraction.value === 'celebrate') return t('home.mascot.responseCelebrate')
   if (companionInteraction.value === 'encourage') return t('home.mascot.responseEncourage')
@@ -125,9 +138,10 @@ function clearAmbientTimers(): void {
 
 function scheduleAmbientBeat(): void {
   if (ambientTimer) clearTimeout(ambientTimer)
-  if (document.hidden || companionPanelOpen.value || !ui.companionVisible) return
+  if (document.hidden || companionPanelOpen.value || !ui.companionVisible || companionMemory.value) return
   const delay = 24000 + Math.round(Math.random() * 16000)
   ambientTimer = setTimeout(() => {
+    if (companionMemory.value) return
     if (Date.now() - idleSince >= 75000) {
       ambientMood.value = 'sleepy'
     } else {
@@ -143,7 +157,7 @@ function scheduleAmbientBeat(): void {
 
 function markCompanionActivity(): void {
   idleSince = Date.now()
-  if (ambientMood.value !== 'welcome') ambientMood.value = 'awake'
+  if (!companionMemory.value && ambientMood.value !== 'welcome') ambientMood.value = 'awake'
   if (ambientResetTimer) clearTimeout(ambientResetTimer)
   scheduleAmbientBeat()
 }
@@ -156,7 +170,7 @@ function handleVisibilityChange(): void {
   }
   const awayFor = hiddenAt === undefined ? 0 : Date.now() - hiddenAt
   hiddenAt = undefined
-  if (awayFor >= 60000 && Date.now() - lastWelcomeAt >= 60000) {
+  if (!companionMemory.value && awayFor >= 60000 && Date.now() - lastWelcomeAt >= 60000) {
     ambientMood.value = 'welcome'
     lastWelcomeAt = Date.now()
     if (ambientResetTimer) clearTimeout(ambientResetTimer)
@@ -180,6 +194,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   clearAmbientTimers()
+  if (companionMemoryTimer) clearTimeout(companionMemoryTimer)
   document.removeEventListener('visibilitychange', handleVisibilityChange)
   window.removeEventListener('pointerdown', markCompanionActivity)
   window.removeEventListener('keydown', markCompanionActivity)
@@ -188,7 +203,6 @@ onBeforeUnmount(() => {
 function toggleCompanionPanel(): void {
   companionPanelOpen.value = !companionPanelOpen.value
   if (!companionPanelOpen.value) {
-    companionInteraction.value = 'idle'
     markCompanionActivity()
   } else {
     clearAmbientTimers()
@@ -197,6 +211,15 @@ function toggleCompanionPanel(): void {
 
 function interactWithCompanion(action: 'pet' | 'focus' | 'rest' | 'encourage' | 'celebrate'): void {
   companionInteraction.value = action
+  companionMemory.value = { action, at: Date.now() }
+  if (companionMemoryTimer) clearTimeout(companionMemoryTimer)
+  companionMemoryTimer = setTimeout(() => {
+    companionMemory.value = null
+    companionInteraction.value = 'idle'
+    ambientMood.value = 'awake'
+    companionMemoryTimer = undefined
+    scheduleAmbientBeat()
+  }, 4 * 60 * 1000)
   companionReactionKey.value += 1
   markCompanionActivity()
 }
@@ -255,6 +278,7 @@ function journalDate(value: string): string {
         </button>
         <div v-if="companionPanelOpen" class="home-companion-panel">
           <span class="home-companion-panel-title">{{ t('home.mascot.panelTitle') }}</span>
+          <p v-if="companionMemoryHint" class="home-companion-memory" aria-live="polite">{{ companionMemoryHint }}</p>
           <div class="home-companion-growth">
             <div class="home-companion-growth-heading">
               <strong>{{ t('home.mascot.level', { level: ui.companionLevel }) }}</strong>
@@ -710,6 +734,13 @@ function journalDate(value: string): string {
   background: var(--panel-bg);
   text-align: left;
   animation: home-rise 160ms var(--ease-out) both;
+}
+
+.home-companion-memory {
+  margin: -4px 0 2px;
+  color: var(--accent);
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 .home-companion-panel-title {

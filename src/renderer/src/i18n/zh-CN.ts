@@ -140,6 +140,7 @@ const zhCN: Messages = {
   'home.mascot.actionCelebrate': '来场小庆祝',
   'home.mascot.responseEncourage': '你已经做得很好啦，继续保持自己的节奏！',
   'home.mascot.responseCelebrate': '耶！又一起完成了一件值得开心的事！',
+  'home.mascot.memoryHint': '还记得刚刚一起{action}的时光，心情还在延续呢。',
   'home.mascot.wardrobeTitle': '萌宠衣柜',
   'home.mascot.wardrobeHint': '随着成长逐步解锁',
   'home.mascot.accessoryNone': '原本模样',

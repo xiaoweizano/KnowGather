@@ -140,6 +140,7 @@ const enUS: Messages = {
   'home.mascot.actionCelebrate': 'Celebrate together',
   'home.mascot.responseEncourage': 'You’re doing great. Keep going at your own pace!',
   'home.mascot.responseCelebrate': 'Yay! We made another little win happen together!',
+  'home.mascot.memoryHint': 'Still smiling about when we {action} together.',
   'home.mascot.wardrobeTitle': 'Companion wardrobe',
   'home.mascot.wardrobeHint': 'Unlock more as you grow',
   'home.mascot.accessoryNone': 'Original look',

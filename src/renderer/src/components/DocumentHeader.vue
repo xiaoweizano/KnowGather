@@ -596,8 +596,42 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 1150px) {
-  .title-meta {
+  .title-meta,
+  .title-clock {
     display: none;
+  }
+}
+
+@media (max-width: 820px) {
+  .document-header {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .title-row {
+    gap: 7px;
+  }
+
+  .document-title {
+    width: auto;
+    min-width: 0;
+    flex: 1;
+    font-size: 21px;
+  }
+
+  .share-button {
+    width: 32px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .share-button span {
+    display: none;
+  }
+
+  .tag-row {
+    padding-left: 39px;
+    flex-wrap: wrap;
   }
 }
 </style>

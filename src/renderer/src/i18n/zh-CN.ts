@@ -156,6 +156,12 @@ const zhCN: Messages = {
   'home.mascot.ambientWelcomeLong': '好久不见！很高兴又能和你一起整理想法～',
   'home.mascot.ambientSteady': '已经专注一阵子啦，保持自己的节奏，也记得照顾好自己。',
   'home.mascot.ambientCelebrate': '刚刚又留下了一条记录！这份小小的进步值得庆祝～',
+  'home.mascot.routine.morning': '早上好呀！新的一天开始啦，今天也慢慢收集灵感吧。',
+  'home.mascot.routine.lateMorning': '上午状态不错呢，想到什么就先记下来吧。',
+  'home.mascot.routine.middayRest': '午间充充电吧，我也想眯一小会儿～',
+  'home.mascot.routine.afternoon': '下午好！把思绪整理成小小的收获吧。',
+  'home.mascot.routine.evening': '傍晚啦，回顾一下今天值得留下的片段吧。',
+  'home.mascot.routine.night': '夜深啦，今天辛苦了。保存好灵感，也别忘了休息。',
 
   // ---------------------------------------------------------------- library
   'library.title': '我的知识库',

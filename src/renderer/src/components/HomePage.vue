@@ -42,6 +42,8 @@ const ambientMessage = computed(() => {
   return ''
 })
 let idleSince = Date.now()
+const localHour = ref(new Date().getHours())
+let routineClockTimer: ReturnType<typeof setInterval> | undefined
 let ambientTimer: ReturnType<typeof setTimeout> | undefined
 let ambientResetTimer: ReturnType<typeof setTimeout> | undefined
 let companionMemoryTimer: ReturnType<typeof setTimeout> | undefined
@@ -57,6 +59,16 @@ const recentDocuments = computed(() => [...documentStore.documents]
   .slice(0, 5))
 const recentJournals = computed(() => documentStore.journals.slice(0, 3))
 const todayCount = computed(() => countJournalsForLocalDate(documentStore.journals))
+const dayPhase = computed<'morning' | 'lateMorning' | 'middayRest' | 'afternoon' | 'evening' | 'night'>(() => {
+  const hour = localHour.value
+  if (hour >= 6 && hour < 9) return 'morning'
+  if (hour >= 9 && hour < 12) return 'lateMorning'
+  if (hour >= 12 && hour < 14) return 'middayRest'
+  if (hour >= 14 && hour < 18) return 'afternoon'
+  if (hour >= 18 && hour < 22) return 'evening'
+  return 'night'
+})
+const routineMessage = computed(() => t(`home.mascot.routine.${dayPhase.value}`))
 const goalRows = computed(() => {
   const settings = settingsStore.settings
   const todayJournals = journalsForLocalDate(documentStore.journals)
@@ -111,9 +123,9 @@ const mascotMessage = computed(() => {
   if (companionInteraction.value === 'focus') return t('home.mascot.responseFocus')
   if (companionInteraction.value === 'rest') return t('home.mascot.responseRest')
   if (ambientMessage.value) return ambientMessage.value
-  return todayCount.value > 0
+  return routineMessage.value || (todayCount.value > 0
     ? t('home.mascot.todayOne', { count: todayCount.value })
-    : t('home.mascot.todayNone')
+    : t('home.mascot.todayNone'))
 })
 const wardrobeItems = computed(() => [
   { value: 'none' as const, unlockLevel: 1, label: t('home.mascot.accessoryNone'), symbol: '' },
@@ -129,7 +141,7 @@ const mascotMood = computed<'idle' | 'happy' | 'curious' | 'thinking' | 'sleepy'
   if (companionInteraction.value === 'pet' || companionInteraction.value === 'encourage' || companionInteraction.value === 'celebrate') return 'happy'
   if (companionInteraction.value === 'focus') return 'thinking'
   if (companionInteraction.value === 'rest') return 'sleepy'
-  if (ambientMood.value === 'sleepy') return 'sleepy'
+  if (ambientMood.value === 'sleepy' || dayPhase.value === 'middayRest' || dayPhase.value === 'night') return 'sleepy'
   if (ambientMood.value === 'welcome' || ambientMood.value === 'welcomeLong' || ambientMood.value === 'celebrate') return 'happy'
   if (ambientMood.value === 'steady') return 'happy'
   if (ambientMood.value === 'thinking') return 'thinking'
@@ -150,7 +162,7 @@ function scheduleAmbientBeat(): void {
   const delay = 24000 + Math.round(Math.random() * 16000)
   ambientTimer = setTimeout(() => {
     if (companionMemory.value) return
-    if (Date.now() - idleSince >= 75000) {
+    if (dayPhase.value === 'middayRest' || dayPhase.value === 'night' || Date.now() - idleSince >= 8 * 60 * 1000) {
       ambientMood.value = 'sleepy'
     } else {
       ambientMood.value = Math.random() > 0.5 ? 'curious' : 'thinking'
@@ -241,6 +253,9 @@ onMounted(() => {
   // Shared with the journal page; a failed read only leaves the heatmap empty.
   void documentStore.refreshActivity()
   document.addEventListener('visibilitychange', handleVisibilityChange)
+  routineClockTimer = setInterval(() => {
+    localHour.value = new Date().getHours()
+  }, 60 * 1000)
   scheduleActiveNudge()
   window.addEventListener('pointerdown', markCompanionActivity, { passive: true })
   window.addEventListener('keydown', markCompanionActivity)
@@ -249,6 +264,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   clearAmbientTimers()
+  if (routineClockTimer) clearInterval(routineClockTimer)
   if (activeNudgeTimer) clearTimeout(activeNudgeTimer)
   if (companionMemoryTimer) clearTimeout(companionMemoryTimer)
   document.removeEventListener('visibilitychange', handleVisibilityChange)

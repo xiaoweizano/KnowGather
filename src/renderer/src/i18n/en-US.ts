@@ -156,6 +156,12 @@ const enUS: Messages = {
   'home.mascot.ambientWelcomeLong': 'It’s been a while! I’m glad we get to collect thoughts together again.',
   'home.mascot.ambientSteady': 'You’ve been focused for a while. Keep your pace, and remember to look after yourself.',
   'home.mascot.ambientCelebrate': 'Another little note saved! That small step deserves a celebration.',
+  'home.mascot.routine.morning': 'Good morning! A new day is here. Let’s collect a few ideas at your own pace.',
+  'home.mascot.routine.lateMorning': 'The morning is flowing nicely. Save any thought before it slips away.',
+  'home.mascot.routine.middayRest': 'A little midday recharge sounds lovely. I might take a tiny nap too.',
+  'home.mascot.routine.afternoon': 'Good afternoon! Let’s turn a few thoughts into something useful.',
+  'home.mascot.routine.evening': 'Evening is here. Maybe keep a little note of what mattered today.',
+  'home.mascot.routine.night': 'It’s getting late. You did enough today — save your thoughts and get some rest.',
 
   // ---------------------------------------------------------------- library
   'library.title': 'My library',

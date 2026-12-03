@@ -118,6 +118,16 @@ describe('focus, theme and companion preferences', () => {
     expect(storage.getItem('shizhi.zoom')).toBe('80')
   })
 
+  it('follows a local-time daily routine and avoids premature sleepy states', async () => {
+    const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
+    expect(home).toContain('new Date().getHours()')
+    expect(home).toContain("if (hour >= 12 && hour < 14) return 'middayRest'")
+    expect(home).toContain("if (hour >= 18 && hour < 22) return 'evening'")
+    expect(home).toContain('Date.now() - idleSince >= 8 * 60 * 1000')
+    expect(home).toContain('clearInterval(routineClockTimer)')
+    expect(home).toContain('routineMessage.value')
+  })
+
   it('uses different companion responses for short and long absences', async () => {
     const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
     expect(home).toContain('awayFor >= 5 * 60 * 1000')

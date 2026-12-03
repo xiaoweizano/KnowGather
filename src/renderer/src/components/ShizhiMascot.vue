@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { translate } from '../i18n'
 import type { CompanionStyle } from '../stores/ui'
 
@@ -38,6 +38,8 @@ const props = withDefaults(defineProps<{
   /** Attachment URL for the custom companion. */
   src?: string
   mood?: 'idle' | 'happy' | 'curious' | 'thinking' | 'sleepy'
+  /** Increment to play a one-shot celebration without requiring a click. */
+  celebrationKey?: number
 }>(), {
   compact: false,
   variant: 'cat',
@@ -68,6 +70,10 @@ function playHappy(): void {
 function finishHappy(event: AnimationEvent): void {
   if (event.animationName === 'mascot-happy') happy.value = false
 }
+
+watch(() => props.celebrationKey, (value, previous) => {
+  if (value !== undefined && previous !== undefined && value !== previous) playHappy()
+})
 
 onMounted(() => {
   if (typeof IntersectionObserver === 'undefined') return

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import ShizhiMascot from './ShizhiMascot.vue'
 import AppIcon from './AppIcon.vue'
 import { useDocumentStore } from '../stores/document'
 import { useUiStore } from '../stores/ui'
@@ -13,6 +14,23 @@ const { t } = useI18n()
 const emit = defineEmits<{ find: [] }>()
 const words = computed(() => documentStore.wordCount)
 const readingMinutes = computed(() => Math.max(1, Math.ceil(words.value / 360)))
+
+// Celebrate only an actual save completion, and rate-limit the cue so routine
+// autosaves never turn the editor into a constant animation.
+const celebrationKey = ref(0)
+let lastCelebrationAt = 0
+watch(() => documentStore.saveState.phase, (phase, previous) => {
+  if (phase !== 'saved' || previous !== 'saving' || !ui.companionVisible) return
+  const now = Date.now()
+  if (now - lastCelebrationAt < 30_000) return
+  lastCelebrationAt = now
+  celebrationKey.value += 1
+})
+const companionMood = computed(() => {
+  if (documentStore.saveState.phase === 'saving' || documentStore.saveState.phase === 'dirty') return 'thinking'
+  if (documentStore.saveState.phase === 'error') return 'curious'
+  return 'idle'
+})
 
 const saveLabel = computed(() => {
   const phase = documentStore.saveState.phase
@@ -39,6 +57,13 @@ const saveTone = computed(() => {
         <span class="status-pulse" />
         {{ saveLabel }}
       </span>
+      <ShizhiMascot
+        v-if="ui.companionVisible"
+        compact
+        class="status-companion"
+        :mood="companionMood"
+        :celebration-key="celebrationKey"
+      />
     </div>
 
     <div class="status-right">
@@ -107,6 +132,18 @@ const saveTone = computed(() => {
   background: var(--panel-strong);
   color: var(--text-secondary);
   font-size: 10.5px;
+}
+
+.status-companion {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  margin-left: 2px;
+}
+
+.status-companion :deep(.shizhi-mascot) {
+  width: 28px;
+  height: 28px;
 }
 
 .status-left,

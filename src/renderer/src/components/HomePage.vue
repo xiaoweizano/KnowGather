@@ -27,7 +27,6 @@ const { t, locale } = useI18n()
 
 const activity = computed(() => documentStore.activity)
 const activityLoaded = computed(() => documentStore.activityLoaded)
-const greetingIndex = ref(0)
 const companionPanelOpen = ref(false)
 const companionInteraction = ref<'idle' | 'pet' | 'focus' | 'rest'>('idle')
 
@@ -59,8 +58,9 @@ const isEmpty = computed(() =>
 const journalDays = computed(() => journalDaysSet(documentStore.journals))
 
 const companionTip = computed(() => {
-  const tips = [t('home.mascot.tip1'), t('home.mascot.tip2'), t('home.mascot.tip3')]
-  return tips[greetingIndex.value % tips.length]
+  if (companionInteraction.value === 'focus') return t('home.mascot.tip2')
+  if (companionInteraction.value === 'rest') return t('home.mascot.tip1')
+  return t('home.mascot.tip3')
 })
 
 const mascotMessage = computed(() => {
@@ -82,11 +82,6 @@ onMounted(() => {
   // Shared with the journal page; a failed read only leaves the heatmap empty.
   void documentStore.refreshActivity()
 })
-
-function cycleGreeting(): void {
-  greetingIndex.value += 1
-  companionInteraction.value = 'idle'
-}
 
 function toggleCompanionPanel(): void {
   companionPanelOpen.value = !companionPanelOpen.value
@@ -139,7 +134,7 @@ function journalDate(value: string): string {
           :aria-label="t('home.mascot.interact')"
           @click="toggleCompanionPanel"
         >
-          <ShizhiMascot :variant="ui.companionStyle" :src="ui.customCompanionUrl" :mood="mascotMood" />
+          <ShizhiMascot compact :variant="ui.companionStyle" :src="ui.customCompanionUrl" :mood="mascotMood" />
           <span class="home-companion-bubble">{{ mascotMessage }}</span>
           <small>{{ companionTip }}</small>
         </button>
@@ -377,8 +372,9 @@ function journalDate(value: string): string {
   outline-offset: 3px;
 }
 
-.home-companion :deep(.shizhi-mascot) {
+.home-companion :deep(.shizhi-mascot.is-compact) {
   width: 108px;
+  height: 108px;
 }
 
 .home-companion-bubble {
@@ -659,7 +655,8 @@ function journalDate(value: string): string {
 @media (prefers-reduced-motion: reduce) {
   .home-hero,
   .home-heatmap,
-  .home-columns {
+  .home-columns,
+  .home-companion-panel {
     animation: none;
   }
 }

@@ -212,9 +212,9 @@ function journalDate(value: string): string {
   min-width: 0;
   flex: 1;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
   overflow: auto;
-  padding: 30px clamp(20px, 4vw, 56px) 40px;
+  padding: 34px clamp(24px, 5vw, 72px) 48px;
   background: var(--panel-bg);
   scrollbar-width: thin;
 }
@@ -224,9 +224,9 @@ function journalDate(value: string): string {
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  padding: 22px 26px;
+  padding: 28px 32px;
   border: 1px solid var(--border-soft);
-  border-radius: 16px;
+  border-radius: 18px;
   background: linear-gradient(135deg, var(--accent-faint), var(--panel-strong) 62%);
   animation: home-rise var(--motion-slow) var(--ease-out) both;
 }
@@ -252,7 +252,8 @@ function journalDate(value: string): string {
 .home-hero p {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 1.65;
 }
 
 .home-actions {
@@ -301,7 +302,7 @@ function journalDate(value: string): string {
 
 .home-companion {
   display: flex;
-  width: 190px;
+  width: 176px;
   flex: 0 0 auto;
   flex-direction: column;
   align-items: center;
@@ -333,17 +334,17 @@ function journalDate(value: string): string {
 
 .home-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
 }
 
 .home-stat {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 12px 14px;
+  padding: 9px 12px;
   border: 1px solid var(--border-soft);
-  border-radius: 11px;
+  border-radius: 10px;
   background: var(--panel-strong);
   transition: border-color var(--motion-fast) var(--ease-out);
 }

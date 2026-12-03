@@ -98,7 +98,7 @@ function toggleCompanionPanel(): void {
   if (!companionPanelOpen.value) companionInteraction.value = 'idle'
 }
 
-function interactWithCompanion(action: 'pet' | 'focus' | 'rest'): void {
+function interactWithCompanion(action: 'pet' | 'focus' | 'rest' | 'encourage' | 'celebrate'): void {
   companionInteraction.value = action
 }
 

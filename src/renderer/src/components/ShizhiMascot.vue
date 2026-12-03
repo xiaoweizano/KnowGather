@@ -87,8 +87,7 @@ const source = computed(() => {
   filter: drop-shadow(0 8px 10px rgba(88, 72, 132, 0.12));
   user-select: none;
   transform-origin: 50% 85%;
-  animation: mascot-idle 6.8s ease-in-out infinite;
-  will-change: transform;
+  animation: mascot-idle 7.8s ease-in-out infinite;
   transition: filter 180ms ease;
 }
 
@@ -119,6 +118,17 @@ const source = computed(() => {
   0%, 100% { transform: rotate(0) translateY(0); }
   35% { transform: rotate(-4deg) translateY(-5px); }
   70% { transform: rotate(3deg) translateY(-2px); }
+}
+
+/* Follow the app-level motion preference as well as the operating-system
+   preference. Reduced mode keeps a very gentle idle cue; off is fully static. */
+:global(html[data-motion="reduced"]) .shizhi-mascot {
+  animation-duration: 12s;
+}
+
+:global(html[data-motion="off"]) .shizhi-mascot {
+  animation: none;
+  transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -260,6 +260,7 @@ function toggleCompanionPanel(): void {
   companionPanelOpen.value = !companionPanelOpen.value
   if (!companionPanelOpen.value) {
     markCompanionActivity()
+    scheduleActiveNudge()
   } else {
     clearAmbientTimers()
     if (activeNudgeTimer) clearTimeout(activeNudgeTimer)
@@ -276,6 +277,7 @@ function interactWithCompanion(action: 'pet' | 'focus' | 'rest' | 'encourage' | 
     companionInteraction.value = 'idle'
     ambientMood.value = 'awake'
     companionMemoryTimer = undefined
+    scheduleActiveNudge()
     scheduleAmbientBeat()
   }, 4 * 60 * 1000)
   companionReactionKey.value += 1

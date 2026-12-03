@@ -153,6 +153,7 @@ const enUS: Messages = {
   'home.mascot.ambientThinking': 'Let me think about that for a moment…',
   'home.mascot.ambientSleepy': 'My eyes are getting heavy… shall we rest a little?',
   'home.mascot.ambientWelcome': 'You’re back! I’ve been right here with you.',
+  'home.mascot.ambientCelebrate': 'Another little note saved! That small step deserves a celebration.',
 
   // ---------------------------------------------------------------- library
   'library.title': 'My library',

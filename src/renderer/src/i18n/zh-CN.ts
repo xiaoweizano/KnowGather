@@ -153,6 +153,7 @@ const zhCN: Messages = {
   'home.mascot.ambientThinking': '让我安静想一想……',
   'home.mascot.ambientSleepy': '眼皮有点重啦……休息一会儿吧。',
   'home.mascot.ambientWelcome': '你回来啦！我一直在这里陪着你～',
+  'home.mascot.ambientCelebrate': '刚刚又留下了一条记录！这份小小的进步值得庆祝～',
 
   // ---------------------------------------------------------------- library
   'library.title': '我的知识库',

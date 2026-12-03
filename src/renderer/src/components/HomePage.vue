@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import ShizhiMascot from './ShizhiMascot.vue'
 import ActivityHeatmap from './ActivityHeatmap.vue'
@@ -30,10 +30,11 @@ const activityLoaded = computed(() => documentStore.activityLoaded)
 const companionPanelOpen = ref(false)
 const companionInteraction = ref<'idle' | 'pet' | 'focus' | 'rest' | 'encourage' | 'celebrate'>('idle')
 const companionMemory = ref<{ action: Exclude<typeof companionInteraction.value, 'idle'>; at: number } | null>(null)
-const ambientMood = ref<'awake' | 'curious' | 'thinking' | 'sleepy' | 'welcome'>('awake')
+const ambientMood = ref<'awake' | 'curious' | 'thinking' | 'sleepy' | 'welcome' | 'celebrate'>('awake')
 const ambientMessage = computed(() => {
   if (ambientMood.value === 'sleepy') return t('home.mascot.ambientSleepy')
   if (ambientMood.value === 'welcome') return t('home.mascot.ambientWelcome')
+  if (ambientMood.value === 'celebrate') return t('home.mascot.ambientCelebrate')
   if (ambientMood.value === 'curious') return t('home.mascot.ambientCurious')
   if (ambientMood.value === 'thinking') return t('home.mascot.ambientThinking')
   return ''
@@ -44,6 +45,8 @@ let ambientResetTimer: ReturnType<typeof setTimeout> | undefined
 let companionMemoryTimer: ReturnType<typeof setTimeout> | undefined
 let hiddenAt: number | undefined
 let lastWelcomeAt = 0
+let observedTodayCount = todayCount.value
+let hasObservedInitialCount = false
 
 const recentDocuments = computed(() => [...documentStore.documents]
   .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
@@ -123,7 +126,7 @@ const mascotMood = computed<'idle' | 'happy' | 'curious' | 'thinking' | 'sleepy'
   if (companionInteraction.value === 'focus') return 'thinking'
   if (companionInteraction.value === 'rest') return 'sleepy'
   if (ambientMood.value === 'sleepy') return 'sleepy'
-  if (ambientMood.value === 'welcome') return 'happy'
+  if (ambientMood.value === 'welcome' || ambientMood.value === 'celebrate') return 'happy'
   if (ambientMood.value === 'thinking') return 'thinking'
   if (ambientMood.value === 'curious') return 'curious'
   return todayCount.value > 0 ? 'happy' : 'curious'
@@ -182,6 +185,26 @@ function handleVisibilityChange(): void {
   }
   scheduleAmbientBeat()
 }
+
+watch([activityLoaded, todayCount], ([loaded, count]) => {
+  if (!loaded) return
+  if (!hasObservedInitialCount) {
+    observedTodayCount = count
+    hasObservedInitialCount = true
+    return
+  }
+  const previousCount = observedTodayCount
+  observedTodayCount = count
+  if (count <= previousCount || companionMemory.value || companionPanelOpen.value || document.hidden) return
+  ambientMood.value = 'celebrate'
+  if (ambientResetTimer) clearTimeout(ambientResetTimer)
+  ambientResetTimer = setTimeout(() => {
+    if (ambientMood.value === 'celebrate') ambientMood.value = 'awake'
+    ambientResetTimer = undefined
+    scheduleAmbientBeat()
+  }, 6500)
+  scheduleAmbientBeat()
+})
 
 onMounted(() => {
   // Shared with the journal page; a failed read only leaves the heatmap empty.

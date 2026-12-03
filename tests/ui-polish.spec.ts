@@ -118,6 +118,14 @@ describe('focus, theme and companion preferences', () => {
     expect(storage.getItem('shizhi.zoom')).toBe('80')
   })
 
+  it('celebrates a newly added daily journal without interrupting an active interaction', async () => {
+    const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
+    expect(home).toContain('watch([activityLoaded, todayCount]')
+    expect(home).toContain("ambientMood.value = 'celebrate'")
+    expect(home).toContain("if (count <= previousCount || companionMemory.value || companionPanelOpen.value || document.hidden) return")
+    expect(home).toContain("ambientMood.value === 'celebrate'")
+  })
+
   it('keeps a short-lived companion mood memory after interactions', async () => {
     const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
     expect(home).toContain('companionMemory.value = { action, at: Date.now() }')

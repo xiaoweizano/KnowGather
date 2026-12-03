@@ -27,6 +27,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Install Electron runtime
+        run: pnpm rebuild electron
+
+      - name: Verify Electron runtime
+        run: pnpm exec electron --version
+
       - name: Typecheck
         run: pnpm typecheck
 

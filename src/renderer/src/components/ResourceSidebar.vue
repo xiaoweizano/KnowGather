@@ -1140,13 +1140,21 @@ onBeforeUnmount(() => {
 
 .saved-views {
   display: flex;
-  flex-wrap: wrap;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
   gap: 4px;
-  margin: 0 18px 10px;
+  margin: 0 18px 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
 .saved-view-chip {
   display: flex;
+  flex: 0 0 auto;
+  max-width: 190px;
   align-items: center;
   gap: 3px;
   padding: 3px 7px;
@@ -1402,12 +1410,16 @@ onBeforeUnmount(() => {
 
 .tag-strip {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px 6px 2px;
+  min-width: 0;
+  flex: 0 0 auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 6px 5px;
 }
 
 .tag-strip-title {
+  flex: 0 0 auto;
   color: var(--text-meta);
   font-size: 9.5px;
   font-weight: 700;
@@ -1417,13 +1429,19 @@ onBeforeUnmount(() => {
 
 .tag-chips {
   display: flex;
-  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
   gap: 4px;
-  max-height: 92px;
-  overflow-y: auto;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
 .tag-chip-button {
+  flex: 0 0 auto;
   padding: 2px 7px;
   border: 1px solid var(--border-soft);
   border-radius: 999px;

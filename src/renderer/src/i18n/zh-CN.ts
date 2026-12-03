@@ -148,6 +148,10 @@ const zhCN: Messages = {
   'home.mascot.accessoryGlasses': '灵感眼镜',
   'home.mascot.accessoryCrown': '闪亮皇冠',
   'home.mascot.accessoryLocked': '成长到等级 {level} 解锁',
+  'home.mascot.ambientCurious': '嗯？刚刚想到一个新点子！',
+  'home.mascot.ambientThinking': '让我安静想一想……',
+  'home.mascot.ambientSleepy': '眼皮有点重啦……休息一会儿吧。',
+  'home.mascot.ambientWelcome': '你回来啦！我一直在这里陪着你～',
 
   // ---------------------------------------------------------------- library
   'library.title': '我的知识库',

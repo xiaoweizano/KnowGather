@@ -148,6 +148,10 @@ const enUS: Messages = {
   'home.mascot.accessoryGlasses': 'Idea glasses',
   'home.mascot.accessoryCrown': 'Shining crown',
   'home.mascot.accessoryLocked': 'Unlock at level {level}',
+  'home.mascot.ambientCurious': 'Oh? A new little idea just popped up!',
+  'home.mascot.ambientThinking': 'Let me think about that for a moment…',
+  'home.mascot.ambientSleepy': 'My eyes are getting heavy… shall we rest a little?',
+  'home.mascot.ambientWelcome': 'You’re back! I’ve been right here with you.',
 
   // ---------------------------------------------------------------- library
   'library.title': 'My library',

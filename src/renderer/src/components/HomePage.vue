@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import AppIcon from './AppIcon.vue'
 import ShizhiMascot from './ShizhiMascot.vue'
 import ActivityHeatmap from './ActivityHeatmap.vue'
@@ -29,6 +29,19 @@ const activity = computed(() => documentStore.activity)
 const activityLoaded = computed(() => documentStore.activityLoaded)
 const companionPanelOpen = ref(false)
 const companionInteraction = ref<'idle' | 'pet' | 'focus' | 'rest' | 'encourage' | 'celebrate'>('idle')
+const ambientMood = ref<'awake' | 'curious' | 'thinking' | 'sleepy' | 'welcome'>('awake')
+const ambientMessage = computed(() => {
+  if (ambientMood.value === 'sleepy') return t('home.mascot.ambientSleepy')
+  if (ambientMood.value === 'welcome') return t('home.mascot.ambientWelcome')
+  if (ambientMood.value === 'curious') return t('home.mascot.ambientCurious')
+  if (ambientMood.value === 'thinking') return t('home.mascot.ambientThinking')
+  return ''
+})
+let idleSince = Date.now()
+let ambientTimer: ReturnType<typeof setTimeout> | undefined
+let ambientResetTimer: ReturnType<typeof setTimeout> | undefined
+let hiddenAt: number | undefined
+let lastWelcomeAt = 0
 
 const recentDocuments = computed(() => [...documentStore.documents]
   .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
@@ -77,6 +90,7 @@ const mascotMessage = computed(() => {
   if (companionInteraction.value === 'pet') return t('home.mascot.responsePet')
   if (companionInteraction.value === 'focus') return t('home.mascot.responseFocus')
   if (companionInteraction.value === 'rest') return t('home.mascot.responseRest')
+  if (ambientMessage.value) return ambientMessage.value
   return todayCount.value > 0
     ? t('home.mascot.todayOne', { count: todayCount.value })
     : t('home.mascot.todayNone')
@@ -95,22 +109,96 @@ const mascotMood = computed<'idle' | 'happy' | 'curious' | 'thinking' | 'sleepy'
   if (companionInteraction.value === 'pet' || companionInteraction.value === 'encourage' || companionInteraction.value === 'celebrate') return 'happy'
   if (companionInteraction.value === 'focus') return 'thinking'
   if (companionInteraction.value === 'rest') return 'sleepy'
+  if (ambientMood.value === 'sleepy') return 'sleepy'
+  if (ambientMood.value === 'welcome') return 'happy'
+  if (ambientMood.value === 'thinking') return 'thinking'
+  if (ambientMood.value === 'curious') return 'curious'
   return todayCount.value > 0 ? 'happy' : 'curious'
 })
+
+function clearAmbientTimers(): void {
+  if (ambientTimer) clearTimeout(ambientTimer)
+  if (ambientResetTimer) clearTimeout(ambientResetTimer)
+  ambientTimer = undefined
+  ambientResetTimer = undefined
+}
+
+function scheduleAmbientBeat(): void {
+  if (ambientTimer) clearTimeout(ambientTimer)
+  if (document.hidden || companionPanelOpen.value || !ui.companionVisible) return
+  const delay = 24000 + Math.round(Math.random() * 16000)
+  ambientTimer = setTimeout(() => {
+    if (Date.now() - idleSince >= 75000) {
+      ambientMood.value = 'sleepy'
+    } else {
+      ambientMood.value = Math.random() > 0.5 ? 'curious' : 'thinking'
+      if (ambientResetTimer) clearTimeout(ambientResetTimer)
+      ambientResetTimer = setTimeout(() => {
+        if (ambientMood.value === 'curious' || ambientMood.value === 'thinking') ambientMood.value = 'awake'
+      }, 4200)
+    }
+    scheduleAmbientBeat()
+  }, delay)
+}
+
+function markCompanionActivity(): void {
+  idleSince = Date.now()
+  if (ambientMood.value !== 'welcome') ambientMood.value = 'awake'
+  if (ambientResetTimer) clearTimeout(ambientResetTimer)
+  scheduleAmbientBeat()
+}
+
+function handleVisibilityChange(): void {
+  if (document.hidden) {
+    hiddenAt = Date.now()
+    clearAmbientTimers()
+    return
+  }
+  const awayFor = hiddenAt === undefined ? 0 : Date.now() - hiddenAt
+  hiddenAt = undefined
+  if (awayFor >= 60000 && Date.now() - lastWelcomeAt >= 60000) {
+    ambientMood.value = 'welcome'
+    lastWelcomeAt = Date.now()
+    if (ambientResetTimer) clearTimeout(ambientResetTimer)
+    ambientResetTimer = setTimeout(() => {
+      if (ambientMood.value === 'welcome') ambientMood.value = 'awake'
+    }, 6500)
+  } else {
+    markCompanionActivity()
+  }
+  scheduleAmbientBeat()
+}
 
 onMounted(() => {
   // Shared with the journal page; a failed read only leaves the heatmap empty.
   void documentStore.refreshActivity()
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+  window.addEventListener('pointerdown', markCompanionActivity, { passive: true })
+  window.addEventListener('keydown', markCompanionActivity)
+  scheduleAmbientBeat()
+})
+
+onBeforeUnmount(() => {
+  clearAmbientTimers()
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
+  window.removeEventListener('pointerdown', markCompanionActivity)
+  window.removeEventListener('keydown', markCompanionActivity)
 })
 
 function toggleCompanionPanel(): void {
   companionPanelOpen.value = !companionPanelOpen.value
-  if (!companionPanelOpen.value) companionInteraction.value = 'idle'
+  if (!companionPanelOpen.value) {
+    companionInteraction.value = 'idle'
+    markCompanionActivity()
+  } else {
+    clearAmbientTimers()
+  }
 }
 
 function interactWithCompanion(action: 'pet' | 'focus' | 'rest' | 'encourage' | 'celebrate'): void {
   companionInteraction.value = action
   companionReactionKey.value += 1
+  markCompanionActivity()
 }
 
 /** The home page is about today, so its primary action writes today's entry. */

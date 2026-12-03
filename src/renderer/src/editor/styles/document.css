@@ -320,6 +320,17 @@
   border-right: 0;
 }
 
+.shizhi-editor th p,
+.shizhi-editor td p {
+  margin-bottom: 0.35em;
+  line-height: 1.55;
+}
+
+.shizhi-editor th p:last-child,
+.shizhi-editor td p:last-child {
+  margin-bottom: 0;
+}
+
 .shizhi-editor tr:last-child td {
   border-bottom: 0;
 }

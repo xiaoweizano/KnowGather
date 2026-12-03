@@ -61,6 +61,7 @@ const semanticHits = ref<SemanticHit[]>([])
 let semanticTimer: ReturnType<typeof setTimeout> | null = null
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 const expanded = ref(false)
+const treeCollapsed = ref(false)
 const creatingDocument = ref(false)
 const creatingCategory = ref(false)
 const categoryMenuOpen = ref(false)
@@ -611,7 +612,19 @@ onBeforeUnmount(() => {
 <template>
   <aside v-if="ui.sidebarVisible && !ui.focusMode" class="resource-sidebar" :aria-label="t('library.aria')">
     <header class="resource-heading">
-      <h1>{{ t('library.title') }}</h1>
+      <div class="resource-heading-title">
+        <h1>{{ t('library.title') }}</h1>
+        <button
+          type="button"
+          class="tree-collapse-toggle"
+          :aria-label="t('library.treeAria')"
+          :aria-expanded="!treeCollapsed"
+          :title="t('library.treeAria')"
+          @click="treeCollapsed = !treeCollapsed"
+        >
+          <AppIcon :name="treeCollapsed ? 'chevronRight' : 'chevronDown'" :size="14" />
+        </button>
+      </div>
       <div class="resource-actions">
         <div class="category-menu-anchor">
           <button
@@ -735,7 +748,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <nav class="tree" :aria-label="t('library.treeAria')">
+    <nav v-show="!treeCollapsed" class="tree" :aria-label="t('library.treeAria')">
       <button
         class="tree-row tree-root"
         :class="{ active: selectedCategoryId === 'all' && !favoritesOnly }"
@@ -972,11 +985,37 @@ onBeforeUnmount(() => {
   padding: 22px 22px 14px;
 }
 
+.resource-heading-title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
 .resource-heading h1 {
   margin: 0;
   font-size: 16px;
   font-weight: 680;
   letter-spacing: -0.01em;
+}
+
+.tree-collapse-toggle {
+  display: grid;
+  width: 23px;
+  height: 23px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
+}
+
+.tree-collapse-toggle:hover {
+  background: var(--panel-muted);
+  color: var(--text-primary);
 }
 
 .resource-actions {

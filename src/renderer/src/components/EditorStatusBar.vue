@@ -67,7 +67,7 @@ const saveTone = computed(() => {
       </button>
       <button
         type="button"
-        class="status-icon"
+        class="status-icon companion-toggle"
         :class="{ active: ui.companionVisible }"
         :title="ui.companionVisible ? t('status.hideCompanion') : t('status.showCompanion')"
         :aria-pressed="ui.companionVisible"
@@ -82,7 +82,7 @@ const saveTone = computed(() => {
       </div>
       <button
         type="button"
-        class="status-icon"
+        class="status-icon focus-toggle"
         :class="{ active: ui.focusMode }"
         :title="t('status.focusMode')"
         :aria-pressed="ui.focusMode"
@@ -90,7 +90,7 @@ const saveTone = computed(() => {
       >
         <AppIcon name="focus" :size="17" />
       </button>
-      <button type="button" class="status-icon" :title="ui.sidebarVisible ? t('status.hideSidebar') : t('status.showSidebar')" @click="ui.sidebarVisible = !ui.sidebarVisible"><AppIcon name="panel" :size="17" /></button>
+      <button type="button" class="status-icon sidebar-toggle" :title="ui.sidebarVisible ? t('status.hideSidebar') : t('status.showSidebar')" @click="ui.sidebarVisible = !ui.sidebarVisible"><AppIcon name="panel" :size="17" /></button>
     </div>
   </footer>
 </template>
@@ -209,6 +209,35 @@ const saveTone = computed(() => {
   border-color: color-mix(in srgb, var(--accent) 34%, var(--border-soft));
   background: var(--accent-faint);
   color: var(--accent-strong);
+}
+
+/* Keep the status bar useful without letting its controls compete
+   with the writing area on compact desktop windows. */
+@media (max-width: 980px) {
+  .status-left,
+  .status-right { gap: 7px; }
+  .status-bar { padding-right: 12px; padding-left: 14px; }
+  .companion-toggle { display: none; }
+}
+
+@media (max-width: 760px) {
+  .status-left > span:nth-child(3),
+  .status-left .status-divider { display: none; }
+  .status-left { gap: 6px; }
+  .status-right { gap: 3px; }
+  .status-icon { width: 24px; height: 24px; }
+  .zoom-control button:first-child,
+  .zoom-control button:last-child { width: 23px; }
+}
+
+@media (max-width: 540px) {
+  .status-bar { height: 34px; padding-right: 8px; padding-left: 10px; }
+  .status-left { font-size: 9.5px; }
+  .status-right { gap: 1px; }
+  .zoom-control { height: 24px; }
+  .zoom-control button { height: 22px; }
+  .zoom-value { min-width: 40px; }
+  .sidebar-toggle { display: none; }
 }
 
 @keyframes save-pulse {

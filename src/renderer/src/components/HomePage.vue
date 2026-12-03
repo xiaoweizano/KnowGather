@@ -27,7 +27,8 @@ const { t, locale } = useI18n()
 
 const activity = computed(() => documentStore.activity)
 const activityLoaded = computed(() => documentStore.activityLoaded)
-const companionPanelOpen = ref(false)\nconst roomWeather = ref<'sunny' | 'rainy' | 'starry'>('sunny')\nconst roomShelfOpen = ref(false)\nconst companionResting = ref(false)
+const companionPanelOpen = ref(false)
+const roomWeather = ref<'sunny' | 'rainy' | 'starry'>('sunny')\nconst roomShelfOpen = ref(false)\nconst companionResting = ref(false)
 const companionInteraction = ref<'idle' | 'pet' | 'focus' | 'rest' | 'encourage' | 'celebrate'>('idle')
 const companionMemory = ref<{ action: Exclude<typeof companionInteraction.value, 'idle'>; at: number } | null>(null)
 const ambientMood = ref<'awake' | 'curious' | 'thinking' | 'sleepy' | 'welcome' | 'welcomeLong' | 'celebrate' | 'steady'>('awake')
@@ -138,7 +139,8 @@ const wardrobeItems = computed(() => [
 const companionReactionKey = ref(0)
 
 const mascotMood = computed<'idle' | 'happy' | 'curious' | 'thinking' | 'sleepy'>(() => {
-  if (companionResting.value) return 'sleepy'\n  if (companionInteraction.value === 'pet' || companionInteraction.value === 'encourage' || companionInteraction.value === 'celebrate') return 'happy'
+  if (companionResting.value) return 'sleepy'
+  if (companionInteraction.value === 'pet' || companionInteraction.value === 'encourage' || companionInteraction.value === 'celebrate') return 'happy'
   if (companionInteraction.value === 'focus') return 'thinking'
   if (companionInteraction.value === 'rest') return 'sleepy'
   if (ambientMood.value === 'sleepy') return 'sleepy'

@@ -153,6 +153,8 @@ const enUS: Messages = {
   'home.mascot.ambientThinking': 'Let me think about that for a moment…',
   'home.mascot.ambientSleepy': 'My eyes are getting heavy… shall we rest a little?',
   'home.mascot.ambientWelcome': 'You’re back! I’ve been right here with you.',
+  'home.mascot.ambientWelcomeLong': 'It’s been a while! I’m glad we get to collect thoughts together again.',
+  'home.mascot.ambientSteady': 'You’ve been focused for a while. Keep your pace, and remember to look after yourself.',
   'home.mascot.ambientCelebrate': 'Another little note saved! That small step deserves a celebration.',
 
   // ---------------------------------------------------------------- library

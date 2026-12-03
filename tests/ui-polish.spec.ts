@@ -118,6 +118,21 @@ describe('focus, theme and companion preferences', () => {
     expect(storage.getItem('shizhi.zoom')).toBe('80')
   })
 
+  it('uses different companion responses for short and long absences', async () => {
+    const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
+    expect(home).toContain('awayFor >= 5 * 60 * 1000')
+    expect(home).toContain("awayFor >= 30 * 60 * 1000 ? 'welcomeLong' : 'welcome'")
+    expect(home).toContain('Date.now() - lastWelcomeAt >= 10 * 60 * 1000')
+  })
+
+  it('offers one gentle focus nudge during a continuous active stretch', async () => {
+    const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
+    expect(home).toContain('}, 12 * 60 * 1000)')
+    expect(home).toContain('Date.now() - lastActivityAt < 2 * 60 * 1000')
+    expect(home).toContain("ambientMood.value = 'steady'")
+    expect(home).toContain('if (activeNudgeTimer) clearTimeout(activeNudgeTimer)')
+  })
+
   it('celebrates a newly added daily journal without interrupting an active interaction', async () => {
     const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
     expect(home).toContain('watch([activityLoaded, todayCount]')

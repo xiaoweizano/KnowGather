@@ -30,10 +30,12 @@ const activityLoaded = computed(() => documentStore.activityLoaded)
 const companionPanelOpen = ref(false)
 const companionInteraction = ref<'idle' | 'pet' | 'focus' | 'rest' | 'encourage' | 'celebrate'>('idle')
 const companionMemory = ref<{ action: Exclude<typeof companionInteraction.value, 'idle'>; at: number } | null>(null)
-const ambientMood = ref<'awake' | 'curious' | 'thinking' | 'sleepy' | 'welcome' | 'celebrate'>('awake')
+const ambientMood = ref<'awake' | 'curious' | 'thinking' | 'sleepy' | 'welcome' | 'welcomeLong' | 'celebrate' | 'steady'>('awake')
 const ambientMessage = computed(() => {
   if (ambientMood.value === 'sleepy') return t('home.mascot.ambientSleepy')
   if (ambientMood.value === 'welcome') return t('home.mascot.ambientWelcome')
+  if (ambientMood.value === 'welcomeLong') return t('home.mascot.ambientWelcomeLong')
+  if (ambientMood.value === 'steady') return t('home.mascot.ambientSteady')
   if (ambientMood.value === 'celebrate') return t('home.mascot.ambientCelebrate')
   if (ambientMood.value === 'curious') return t('home.mascot.ambientCurious')
   if (ambientMood.value === 'thinking') return t('home.mascot.ambientThinking')
@@ -45,7 +47,9 @@ let ambientResetTimer: ReturnType<typeof setTimeout> | undefined
 let companionMemoryTimer: ReturnType<typeof setTimeout> | undefined
 let hiddenAt: number | undefined
 let lastWelcomeAt = 0
-let observedTodayCount = todayCount.value
+let lastActivityAt = Date.now()
+let activeNudgeTimer: ReturnType<typeof setTimeout> | undefined
+let observedTodayCount = 0
 let hasObservedInitialCount = false
 
 const recentDocuments = computed(() => [...documentStore.documents]
@@ -126,7 +130,8 @@ const mascotMood = computed<'idle' | 'happy' | 'curious' | 'thinking' | 'sleepy'
   if (companionInteraction.value === 'focus') return 'thinking'
   if (companionInteraction.value === 'rest') return 'sleepy'
   if (ambientMood.value === 'sleepy') return 'sleepy'
-  if (ambientMood.value === 'welcome' || ambientMood.value === 'celebrate') return 'happy'
+  if (ambientMood.value === 'welcome' || ambientMood.value === 'welcomeLong' || ambientMood.value === 'celebrate') return 'happy'
+  if (ambientMood.value === 'steady') return 'happy'
   if (ambientMood.value === 'thinking') return 'thinking'
   if (ambientMood.value === 'curious') return 'curious'
   return todayCount.value > 0 ? 'happy' : 'curious'
@@ -158,10 +163,31 @@ function scheduleAmbientBeat(): void {
   }, delay)
 }
 
+function scheduleActiveNudge(): void {
+  if (activeNudgeTimer) clearTimeout(activeNudgeTimer)
+  if (document.hidden || !ui.companionVisible || companionPanelOpen.value || companionMemory.value) return
+  activeNudgeTimer = setTimeout(() => {
+    activeNudgeTimer = undefined
+    const stillActive = Date.now() - lastActivityAt < 2 * 60 * 1000
+    if (!stillActive || document.hidden || companionPanelOpen.value || companionMemory.value) return
+    ambientMood.value = 'steady'
+    if (ambientResetTimer) clearTimeout(ambientResetTimer)
+    ambientResetTimer = setTimeout(() => {
+      if (ambientMood.value === 'steady') ambientMood.value = 'awake'
+      ambientResetTimer = undefined
+      scheduleAmbientBeat()
+    }, 6000)
+  }, 12 * 60 * 1000)
+}
+
 function markCompanionActivity(): void {
-  idleSince = Date.now()
-  if (!companionMemory.value && ambientMood.value !== 'welcome') ambientMood.value = 'awake'
+  const now = Date.now()
+  const wasAway = now - lastActivityAt >= 2 * 60 * 1000
+  lastActivityAt = now
+  idleSince = now
+  if (!companionMemory.value && !['welcome', 'welcomeLong'].includes(ambientMood.value)) ambientMood.value = 'awake'
   if (ambientResetTimer) clearTimeout(ambientResetTimer)
+  if (wasAway) scheduleActiveNudge()
   scheduleAmbientBeat()
 }
 
@@ -169,20 +195,25 @@ function handleVisibilityChange(): void {
   if (document.hidden) {
     hiddenAt = Date.now()
     clearAmbientTimers()
+    if (activeNudgeTimer) clearTimeout(activeNudgeTimer)
+    activeNudgeTimer = undefined
     return
   }
   const awayFor = hiddenAt === undefined ? 0 : Date.now() - hiddenAt
   hiddenAt = undefined
-  if (!companionMemory.value && awayFor >= 60000 && Date.now() - lastWelcomeAt >= 60000) {
-    ambientMood.value = 'welcome'
+  if (!companionMemory.value && awayFor >= 5 * 60 * 1000 && Date.now() - lastWelcomeAt >= 10 * 60 * 1000) {
+    ambientMood.value = awayFor >= 30 * 60 * 1000 ? 'welcomeLong' : 'welcome'
     lastWelcomeAt = Date.now()
     if (ambientResetTimer) clearTimeout(ambientResetTimer)
+    const welcomeMood = ambientMood.value
     ambientResetTimer = setTimeout(() => {
-      if (ambientMood.value === 'welcome') ambientMood.value = 'awake'
+      if (ambientMood.value === welcomeMood) ambientMood.value = 'awake'
+      ambientResetTimer = undefined
     }, 6500)
   } else {
     markCompanionActivity()
   }
+  scheduleActiveNudge()
   scheduleAmbientBeat()
 }
 
@@ -210,6 +241,7 @@ onMounted(() => {
   // Shared with the journal page; a failed read only leaves the heatmap empty.
   void documentStore.refreshActivity()
   document.addEventListener('visibilitychange', handleVisibilityChange)
+  scheduleActiveNudge()
   window.addEventListener('pointerdown', markCompanionActivity, { passive: true })
   window.addEventListener('keydown', markCompanionActivity)
   scheduleAmbientBeat()
@@ -217,6 +249,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   clearAmbientTimers()
+  if (activeNudgeTimer) clearTimeout(activeNudgeTimer)
   if (companionMemoryTimer) clearTimeout(companionMemoryTimer)
   document.removeEventListener('visibilitychange', handleVisibilityChange)
   window.removeEventListener('pointerdown', markCompanionActivity)
@@ -229,6 +262,8 @@ function toggleCompanionPanel(): void {
     markCompanionActivity()
   } else {
     clearAmbientTimers()
+    if (activeNudgeTimer) clearTimeout(activeNudgeTimer)
+    activeNudgeTimer = undefined
   }
 }
 

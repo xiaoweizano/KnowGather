@@ -132,6 +132,14 @@ const zhCN: Messages = {
   'home.mascot.level': '成长等级 {level}',
   'home.mascot.progress': '萌宠成长进度',
   'home.mascot.nextLevel': '距离下一级还差 {xp} XP · 成功保存可获得经验',
+  'home.mascot.stage1': '初识伙伴',
+  'home.mascot.stage2': '熟悉伙伴',
+  'home.mascot.stage3': '默契伙伴',
+  'home.mascot.stage4': '灵感伙伴',
+  'home.mascot.actionEncourage': '给我一点鼓励',
+  'home.mascot.actionCelebrate': '来场小庆祝',
+  'home.mascot.responseEncourage': '你已经做得很好啦，继续保持自己的节奏！',
+  'home.mascot.responseCelebrate': '耶！又一起完成了一件值得开心的事！',
 
   // ---------------------------------------------------------------- library
   'library.title': '我的知识库',

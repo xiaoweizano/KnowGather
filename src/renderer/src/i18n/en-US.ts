@@ -132,6 +132,14 @@ const enUS: Messages = {
   'home.mascot.level': 'Level {level}',
   'home.mascot.progress': 'Companion growth progress',
   'home.mascot.nextLevel': '{xp} XP to next level · Earn XP by saving your work',
+  'home.mascot.stage1': 'New companion',
+  'home.mascot.stage2': 'Familiar friends',
+  'home.mascot.stage3': 'In sync',
+  'home.mascot.stage4': 'Inspiration partner',
+  'home.mascot.actionEncourage': 'Give me a boost',
+  'home.mascot.actionCelebrate': 'Celebrate together',
+  'home.mascot.responseEncourage': 'You’re doing great. Keep going at your own pace!',
+  'home.mascot.responseCelebrate': 'Yay! We made another little win happen together!',
 
   // ---------------------------------------------------------------- library
   'library.title': 'My library',

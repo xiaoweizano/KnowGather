@@ -28,7 +28,7 @@ const { t, locale } = useI18n()
 const activity = computed(() => documentStore.activity)
 const activityLoaded = computed(() => documentStore.activityLoaded)
 const companionPanelOpen = ref(false)
-const companionInteraction = ref<'idle' | 'pet' | 'focus' | 'rest'>('idle')
+const companionInteraction = ref<'idle' | 'pet' | 'focus' | 'rest' | 'encourage' | 'celebrate'>('idle')
 
 const recentDocuments = computed(() => [...documentStore.documents]
   .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
@@ -57,6 +57,14 @@ const isEmpty = computed(() =>
 
 const journalDays = computed(() => journalDaysSet(documentStore.journals))
 
+const companionStage = computed(() => ui.companionLevel >= 5
+  ? t('home.mascot.stage4')
+  : ui.companionLevel >= 3
+    ? t('home.mascot.stage3')
+    : ui.companionLevel >= 2
+      ? t('home.mascot.stage2')
+      : t('home.mascot.stage1'))
+
 const companionTip = computed(() => {
   if (companionInteraction.value === 'focus') return t('home.mascot.tip2')
   if (companionInteraction.value === 'rest') return t('home.mascot.tip1')
@@ -64,6 +72,8 @@ const companionTip = computed(() => {
 })
 
 const mascotMessage = computed(() => {
+  if (companionInteraction.value === 'celebrate') return t('home.mascot.responseCelebrate')
+  if (companionInteraction.value === 'encourage') return t('home.mascot.responseEncourage')
   if (companionInteraction.value === 'pet') return t('home.mascot.responsePet')
   if (companionInteraction.value === 'focus') return t('home.mascot.responseFocus')
   if (companionInteraction.value === 'rest') return t('home.mascot.responseRest')
@@ -72,7 +82,7 @@ const mascotMessage = computed(() => {
     : t('home.mascot.todayNone')
 })
 const mascotMood = computed<'idle' | 'happy' | 'curious' | 'thinking' | 'sleepy'>(() => {
-  if (companionInteraction.value === 'pet') return 'happy'
+  if (companionInteraction.value === 'pet' || companionInteraction.value === 'encourage' || companionInteraction.value === 'celebrate') return 'happy'
   if (companionInteraction.value === 'focus') return 'thinking'
   if (companionInteraction.value === 'rest') return 'sleepy'
   return todayCount.value > 0 ? 'happy' : 'curious'
@@ -143,6 +153,7 @@ function journalDate(value: string): string {
           <div class="home-companion-growth">
             <div class="home-companion-growth-heading">
               <strong>{{ t('home.mascot.level', { level: ui.companionLevel }) }}</strong>
+              <span>{{ companionStage }}</span>
               <span>{{ ui.companionExperience }} XP</span>
             </div>
             <div
@@ -161,6 +172,8 @@ function journalDate(value: string): string {
             <button type="button" @click="interactWithCompanion('pet')">{{ t('home.mascot.actionPet') }}</button>
             <button type="button" @click="interactWithCompanion('focus')">{{ t('home.mascot.actionFocus') }}</button>
             <button type="button" @click="interactWithCompanion('rest')">{{ t('home.mascot.actionRest') }}</button>
+            <button v-if="ui.companionLevel >= 2" type="button" @click="interactWithCompanion('encourage')">{{ t('home.mascot.actionEncourage') }}</button>
+            <button v-if="ui.companionLevel >= 3" type="button" @click="interactWithCompanion('celebrate')">{{ t('home.mascot.actionCelebrate') }}</button>
           </div>
           <button type="button" class="home-companion-close" @click="toggleCompanionPanel">{{ t('common.close') }}</button>
         </div>
@@ -446,6 +459,11 @@ function journalDate(value: string): string {
 .home-companion-growth-heading strong {
   color: var(--accent-strong);
   font-weight: 650;
+}
+
+.home-companion-growth-heading span:nth-child(2) {
+  color: var(--accent-strong);
+  font-weight: 600;
 }
 
 .home-companion-growth-track {

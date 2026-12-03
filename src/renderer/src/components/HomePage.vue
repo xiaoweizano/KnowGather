@@ -144,7 +144,12 @@ function journalDate(value: string): string {
           :aria-label="t('home.mascot.interact')"
           @click="toggleCompanionPanel"
         >
-          <ShizhiMascot compact :variant="ui.companionStyle" :src="ui.customCompanionUrl" :mood="mascotMood" />
+          <span class="home-companion-art" :class="`stage-${Math.min(4, ui.companionLevel >= 5 ? 4 : ui.companionLevel >= 3 ? 3 : ui.companionLevel >= 2 ? 2 : 1)}`">
+            <ShizhiMascot compact :variant="ui.companionStyle" :src="ui.customCompanionUrl" :mood="mascotMood" />
+            <span class="home-companion-sparkle sparkle-one" aria-hidden="true">✦</span>
+            <span class="home-companion-sparkle sparkle-two" aria-hidden="true">✧</span>
+            <span class="home-companion-stage-mark" aria-hidden="true">✦</span>
+          </span>
           <span class="home-companion-bubble">{{ mascotMessage }}</span>
           <small>{{ companionTip }}</small>
         </button>
@@ -413,6 +418,116 @@ function journalDate(value: string): string {
   font-weight: 600;
   line-height: 1.4;
 }
+
+.home-companion-art {
+  position: relative;
+  display: grid;
+  width: 124px;
+  height: 116px;
+  flex: 0 0 auto;
+  place-items: center;
+  isolation: isolate;
+}
+
+.home-companion-art::before {
+  position: absolute;
+  z-index: -1;
+  width: 94px;
+  height: 94px;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  content: '';
+  opacity: 0;
+  transform: scale(0.88);
+  transition: opacity 260ms ease, transform 360ms var(--ease-out), border-color 260ms ease;
+}
+
+.home-companion-art.stage-2::before {
+  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent-faint) 72%, transparent), transparent 72%);
+  opacity: 1;
+  transform: scale(1);
+}
+
+.home-companion-art.stage-3::before,
+.home-companion-art.stage-4::before {
+  width: 104px;
+  height: 104px;
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent-faint) 86%, transparent), transparent 72%);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 5%, transparent), 0 0 24px color-mix(in srgb, var(--accent) 13%, transparent);
+  opacity: 1;
+  transform: scale(1);
+}
+
+.home-companion-art.stage-4::before {
+  border-color: color-mix(in srgb, var(--accent) 52%, transparent);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 7%, transparent), 0 0 30px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.home-companion-art :deep(.shizhi-mascot.is-compact) {
+  position: relative;
+  z-index: 1;
+  width: 108px;
+  height: 108px;
+}
+
+.home-companion-sparkle {
+  position: absolute;
+  z-index: 2;
+  color: var(--accent);
+  font-size: 14px;
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.5) rotate(-18deg);
+  transition: opacity 240ms ease, transform 320ms var(--ease-out);
+}
+
+.home-companion-art.stage-2 .sparkle-one,
+.home-companion-art.stage-3 .sparkle-one,
+.home-companion-art.stage-4 .sparkle-one {
+  top: 13px;
+  right: 5px;
+  opacity: 0.8;
+  transform: scale(1) rotate(0);
+}
+
+.home-companion-art.stage-3 .sparkle-two,
+.home-companion-art.stage-4 .sparkle-two {
+  bottom: 13px;
+  left: 4px;
+  opacity: 0.78;
+  transform: scale(1) rotate(12deg);
+}
+
+.home-companion-stage-mark {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: 50%;
+  color: var(--accent-strong);
+  font-size: 15px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 5px) scale(0.65);
+  transition: opacity 240ms ease, transform 320ms var(--ease-out);
+}
+
+.home-companion-art.stage-4 .home-companion-stage-mark {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+  text-shadow: 0 1px 10px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-companion-art::before,
+  .home-companion-sparkle,
+  .home-companion-stage-mark {
+    transition: none;
+  }
+}
+
+
 
 .home-companion small {
   color: var(--text-tertiary);

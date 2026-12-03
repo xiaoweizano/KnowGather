@@ -121,7 +121,7 @@ const enUS: Messages = {
   'home.mascot.tip1': 'Take a break and look far away for a moment.',
   'home.mascot.tip2': 'Write the idea down first, tidy it up later.',
   'home.mascot.tip3': 'A little each day adds up surprisingly fast.',
-  'home.mascot.interact': 'Interact with the Shizhi companion',
+  'home.mascot.room.weather': 'Change the weather outside',\n  'home.mascot.room.collection': 'View the shelf collection',\n  'home.mascot.room.sleep': 'Let the companion rest',\n  'home.mascot.room.wake': 'Wake the companion',\n  'home.mascot.room.focus': 'Focus together with the companion',\n  'home.mascot.room.collectionTitle': 'Little collection corner',\n  'home.mascot.room.collectionBody': 'Level {level} · {xp} XP collected',\n  'home.mascot.room.collectionUnlocks': 'Keep writing to unlock more room decorations.',\n  'home.mascot.interact': 'Interact with the Shizhi companion',
   'home.mascot.panelTitle': 'What shall we do together?',
   'home.mascot.actionPet': 'Give a little pat',
   'home.mascot.actionFocus': 'Focus together',

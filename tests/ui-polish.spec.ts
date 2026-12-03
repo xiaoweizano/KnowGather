@@ -128,6 +128,18 @@ describe('focus, theme and companion preferences', () => {
     expect(home).toContain('.home-companion-art.scene-night .room-window')
   })
 
+  it('provides accessible interactive room controls and level-based decor', async () => {
+    const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
+    for (const control of ['room-window-hotspot', 'room-shelf-hotspot', 'room-bed-hotspot', 'room-desk-hotspot']) {
+      expect(home).toContain(control)
+    }
+    expect(home).toContain('function cycleRoomWeather()')
+    expect(home).toContain('function toggleRoomRest()')
+    expect(home).toContain('ui.companionLevel >= 8')
+    expect(home).toContain('room-collection')
+    expect(home).toContain('room-hotspot:focus-visible')
+  })
+
   it('follows a local-time daily routine and avoids premature sleepy states', async () => {
     const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
     expect(home).toContain('new Date().getHours()')

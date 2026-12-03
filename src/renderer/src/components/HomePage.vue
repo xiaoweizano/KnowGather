@@ -27,7 +27,7 @@ const { t, locale } = useI18n()
 
 const activity = computed(() => documentStore.activity)
 const activityLoaded = computed(() => documentStore.activityLoaded)
-const companionPanelOpen = ref(false)
+const companionPanelOpen = ref(false)\nconst roomWeather = ref<'sunny' | 'rainy' | 'starry'>('sunny')\nconst roomShelfOpen = ref(false)\nconst companionResting = ref(false)
 const companionInteraction = ref<'idle' | 'pet' | 'focus' | 'rest' | 'encourage' | 'celebrate'>('idle')
 const companionMemory = ref<{ action: Exclude<typeof companionInteraction.value, 'idle'>; at: number } | null>(null)
 const ambientMood = ref<'awake' | 'curious' | 'thinking' | 'sleepy' | 'welcome' | 'welcomeLong' | 'celebrate' | 'steady'>('awake')
@@ -138,7 +138,7 @@ const wardrobeItems = computed(() => [
 const companionReactionKey = ref(0)
 
 const mascotMood = computed<'idle' | 'happy' | 'curious' | 'thinking' | 'sleepy'>(() => {
-  if (companionInteraction.value === 'pet' || companionInteraction.value === 'encourage' || companionInteraction.value === 'celebrate') return 'happy'
+  if (companionResting.value) return 'sleepy'\n  if (companionInteraction.value === 'pet' || companionInteraction.value === 'encourage' || companionInteraction.value === 'celebrate') return 'happy'
   if (companionInteraction.value === 'focus') return 'thinking'
   if (companionInteraction.value === 'rest') return 'sleepy'
   if (ambientMood.value === 'sleepy') return 'sleepy'
@@ -336,30 +336,47 @@ function journalDate(value: string): string {
         </div>
       </div>
       <div v-if="ui.companionVisible" class="home-companion">
-        <button
-          type="button"
-          class="home-companion-avatar"
-          :aria-expanded="companionPanelOpen"
-          :aria-label="t('home.mascot.interact')"
-          @click="toggleCompanionPanel"
-        >
-          <span class="home-companion-art" :class="[`stage-${Math.min(4, ui.companionLevel >= 5 ? 4 : ui.companionLevel >= 3 ? 3 : ui.companionLevel >= 2 ? 2 : 1)}`, `scene-${dayPhase}`]">
+        <div class="home-companion-scene">
+          <div class="home-companion-art" :class="[`stage-${Math.min(4, ui.companionLevel >= 5 ? 4 : ui.companionLevel >= 3 ? 3 : ui.companionLevel >= 2 ? 2 : 1)}`, `scene-${dayPhase}`, `weather-${roomWeather}`]">
             <span class="home-companion-room" aria-hidden="true">
-              <span class="room-window"><span>{{ dayPhase === 'night' ? '☾' : dayPhase === 'middayRest' ? '☼' : '☀' }}</span></span>
+              <span class="room-window"><span>{{ roomWeather === 'rainy' ? '☂' : roomWeather === 'starry' ? '✦' : dayPhase === 'night' ? '☾' : '☀' }}</span></span>
               <span class="room-shelf"><i /><i /><i /></span>
               <span class="room-plant">✿</span>
-              <span v-if="dayPhase === 'night' || dayPhase === 'middayRest'" class="room-bed"><i /></span>
+              <span v-if="dayPhase === 'night' || dayPhase === 'middayRest' || companionResting" class="room-bed"><i /></span>
               <span v-else class="room-desk"><i /></span>
+              <span v-if="ui.companionLevel >= 2" class="room-wall-lamp" aria-hidden="true">✧</span>
+              <span v-if="ui.companionLevel >= 3" class="room-picture" aria-hidden="true">♡</span>
+              <span v-if="ui.companionLevel >= 5" class="room-star-light" aria-hidden="true">✦</span>
+              <span v-if="ui.companionLevel >= 8" class="room-garland" aria-hidden="true">✧ · ✦ · ✧</span>
             </span>
-            <ShizhiMascot compact :variant="ui.companionStyle" :src="ui.customCompanionUrl" :mood="mascotMood" :reaction="companionInteraction" :reaction-key="companionReactionKey" />
-            <span v-if="ui.companionAccessory !== 'none'" :key="companionReactionKey" class="home-companion-accessory is-reacting" :class="`accessory-${ui.companionAccessory}`" aria-hidden="true">{{ wardrobeItems.find((item) => item.value === ui.companionAccessory)?.symbol }}</span>
-            <span class="home-companion-sparkle sparkle-one" aria-hidden="true">✦</span>
-            <span class="home-companion-sparkle sparkle-two" aria-hidden="true">✧</span>
-            <span class="home-companion-stage-mark" aria-hidden="true">✦</span>
-          </span>
-          <span class="home-companion-bubble">{{ mascotMessage }}</span>
+            <button type="button" class="room-hotspot room-window-hotspot" :aria-label="t('home.mascot.room.weather')" :title="t('home.mascot.room.weather')" @click="cycleRoomWeather">
+              <span class="sr-only">{{ t('home.mascot.room.weather') }}</span>
+            </button>
+            <button type="button" class="room-hotspot room-shelf-hotspot" :aria-label="t('home.mascot.room.collection')" :title="t('home.mascot.room.collection')" :aria-expanded="roomShelfOpen" @click="roomShelfOpen = !roomShelfOpen">
+              <span class="sr-only">{{ t('home.mascot.room.collection') }}</span>
+            </button>
+            <button v-if="dayPhase === 'night' || dayPhase === 'middayRest' || companionResting" type="button" class="room-hotspot room-bed-hotspot" :aria-label="companionResting ? t('home.mascot.room.wake') : t('home.mascot.room.sleep')" @click="toggleRoomRest">
+              <span class="sr-only">{{ companionResting ? t('home.mascot.room.wake') : t('home.mascot.room.sleep') }}</span>
+            </button>
+            <button v-else type="button" class="room-hotspot room-desk-hotspot" :aria-label="t('home.mascot.room.focus')" :title="t('home.mascot.room.focus')" @click="interactWithCompanion('focus')">
+              <span class="sr-only">{{ t('home.mascot.room.focus') }}</span>
+            </button>
+            <button type="button" class="home-companion-avatar" :aria-expanded="companionPanelOpen" :aria-label="t('home.mascot.interact')" @click="toggleCompanionPanel">
+              <ShizhiMascot compact :variant="ui.companionStyle" :src="ui.customCompanionUrl" :mood="mascotMood" :reaction="companionInteraction" :reaction-key="companionReactionKey" />
+              <span v-if="ui.companionAccessory !== 'none'" :key="companionReactionKey" class="home-companion-accessory is-reacting" :class="`accessory-${ui.companionAccessory}`" aria-hidden="true">{{ wardrobeItems.find((item) => item.value === ui.companionAccessory)?.symbol }}</span>
+              <span class="home-companion-sparkle sparkle-one" aria-hidden="true">✦</span>
+              <span class="home-companion-sparkle sparkle-two" aria-hidden="true">✧</span>
+              <span class="home-companion-stage-mark" aria-hidden="true">✦</span>
+            </button>
+            <div v-if="roomShelfOpen" class="room-collection" role="status">
+              <strong>{{ t('home.mascot.room.collectionTitle') }}</strong>
+              <span>{{ t('home.mascot.room.collectionBody', { level: ui.companionLevel, xp: ui.companionExperience }) }}</span>
+              <small>{{ t('home.mascot.room.collectionUnlocks') }}</small>
+            </div>
+          </div>
+          <div class="home-companion-bubble">{{ mascotMessage }}</div>
           <small>{{ companionTip }}</small>
-        </button>
+        </div>
         <div v-if="companionPanelOpen" class="home-companion-panel">
           <span class="home-companion-panel-title">{{ t('home.mascot.panelTitle') }}</span>
           <p v-if="companionMemoryHint" class="home-companion-memory" aria-live="polite">{{ companionMemoryHint }}</p>
@@ -692,6 +709,25 @@ function journalDate(value: string): string {
 .room-window::before { width: 1px; height: 100%; }
 .room-window::after { width: 100%; height: 1px; }
 .room-window span { z-index: 1; color: var(--accent-strong); font-size: 12px; line-height: 1; }
+.room-hotspot { position: absolute; z-index: 4; display: block; padding: 0; border: 0; border-radius: 7px; background: transparent; cursor: pointer; }
+.room-hotspot:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.room-hotspot:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.room-window-hotspot { top: 16px; left: 7px; width: 32px; height: 38px; }
+.room-shelf-hotspot { top: 10px; right: 5px; width: 34px; height: 22px; }
+.room-desk-hotspot { bottom: 9px; left: 5px; width: 44px; height: 28px; }
+.room-bed-hotspot { right: 3px; bottom: 8px; width: 47px; height: 30px; }
+.room-wall-lamp { position: absolute; top: 51px; left: 17px; color: #d7b86c; font-size: 11px; }
+.room-picture { position: absolute; top: 53px; right: 15px; display: grid; width: 12px; height: 11px; place-items: center; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border-soft)); border-radius: 2px; color: #d58caa; font-size: 8px; }
+.room-star-light { position: absolute; top: 40px; left: 52px; color: #d7b86c; font-size: 9px; text-shadow: 0 0 7px #e9d48a; }
+.room-garland { position: absolute; top: 2px; left: 43px; color: #c4a7e8; font-size: 6px; letter-spacing: 1px; }
+.home-companion-art.weather-rainy .home-companion-room { background-image: linear-gradient(180deg, color-mix(in srgb, #8299bd 28%, var(--panel-bg)), color-mix(in srgb, #a5b2c8 12%, var(--panel-bg))); }
+.home-companion-art.weather-rainy .room-window span { color: #6685b3; }
+.home-companion-art.weather-starry .room-window { background: color-mix(in srgb, #34385e 42%, var(--panel-bg)); }
+.home-companion-art.weather-starry .room-window span { color: #f0df9a; }
+.room-collection { position: absolute; z-index: 6; top: 37px; right: 2px; display: flex; width: 116px; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--accent-soft-border); border-radius: 9px; background: var(--panel-strong); box-shadow: 0 5px 18px #30244a20; color: var(--text-secondary); font-size: 9px; text-align: left; pointer-events: none; }
+.room-collection strong { color: var(--text-primary); font-size: 10px; }
+.room-collection small { color: var(--text-tertiary); font-size: 8px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .room-shelf {
   position: absolute;
   top: 13px;

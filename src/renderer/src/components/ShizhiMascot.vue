@@ -55,6 +55,7 @@ const happy = ref(false)
 function playHappy(): void {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches
     || document.documentElement.dataset.motion === 'off'
+    || document.documentElement.dataset.motion === 'reduced'
     || happy.value) return
   happy.value = true
 }
@@ -86,7 +87,10 @@ const source = computed(() => {
     class="shizhi-mascot"
     :class="{ 'is-compact': compact, 'is-custom': variant === 'custom', 'is-happy': happy }"
     :src="source"
-     :alt="label"
+    :alt="label"
+    :role="compact ? undefined : 'button'"
+    :tabindex="compact ? undefined : 0"
+    @keydown.enter.space.prevent="playHappy"
     draggable="false"
     @click="playHappy"
     @animationend="finishHappy"
@@ -101,6 +105,7 @@ const source = computed(() => {
   object-fit: contain;
   filter: drop-shadow(0 8px 10px rgba(88, 72, 132, 0.12));
   user-select: none;
+  cursor: pointer;
   transform-origin: 50% 85%;
   animation: mascot-idle 7.8s ease-in-out infinite;
   transition: filter 180ms ease;
@@ -113,6 +118,12 @@ const source = computed(() => {
 
 .shizhi-mascot.is-happy {
   animation: mascot-happy 620ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.shizhi-mascot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 5px;
+  border-radius: 12px;
 }
 
 .shizhi-mascot.is-compact {

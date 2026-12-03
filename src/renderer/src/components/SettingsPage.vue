@@ -1532,7 +1532,7 @@ function testFailureText(result: { message?: string; code?: AiTestFailureCode })
   background: var(--panel-strong);
   cursor: pointer;
   text-align: left;
-  transition: border-color var(--motion-fast) var(--ease-out), background var(--motion-fast) var(--ease-out);
+  transition: border-color var(--motion-fast) var(--ease-out), background var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out);
 }
 
 .nav-icon {

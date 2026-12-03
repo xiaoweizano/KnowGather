@@ -16,7 +16,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const api = getShizhiApi()
 const backlinks = ref<BacklinkHit[]>([])
-const expanded = ref(true)
+const expanded = ref(false)
 
 async function load(): Promise<void> {
   if (!props.recordId) {
@@ -63,11 +63,12 @@ watch(() => [props.kind, props.recordId] as const, load)
 <style scoped>
 .backlinks {
   flex: 0 0 auto;
-  max-height: 148px;
+  flex: 0 0 auto;
+  max-height: 112px;
   overflow-y: auto;
-  padding: 6px 14px 8px;
-  border-top: 1px solid var(--border-soft);
-  background: var(--panel-muted);
+  padding: 5px 18px 7px;
+  border-top: 1px solid var(--divider-soft);
+  background: var(--panel-strong);
   scrollbar-width: thin;
 }
 
@@ -82,8 +83,8 @@ watch(() => [props.kind, props.recordId] as const, load)
   color: var(--text-secondary);
   cursor: pointer;
   font: inherit;
-  font-size: 10px;
-  font-weight: 650;
+  font-size: 10.5px;
+  font-weight: 600;
   text-align: left;
 }
 
@@ -115,10 +116,10 @@ watch(() => [props.kind, props.recordId] as const, load)
   max-width: 260px;
   align-items: center;
   gap: 5px;
-  padding: 4px 8px;
-  border: 1px solid var(--border-soft);
-  border-radius: 8px;
-  background: var(--panel-strong);
+  padding: 4px 9px;
+  border: 1px solid var(--divider-soft);
+  border-radius: 7px;
+  background: var(--panel-muted);
   color: var(--text-primary);
   cursor: pointer;
   font: inherit;

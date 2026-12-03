@@ -335,38 +335,65 @@ function journalDate(value: string): string {
 .home-stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 8px;
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--panel-strong);
 }
 
 .home-stat {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   gap: 2px;
-  padding: 9px 12px;
-  border: 1px solid var(--border-soft);
-  border-radius: 10px;
-  background: var(--panel-strong);
-  transition: border-color var(--motion-fast) var(--ease-out);
+  padding: 10px 15px;
+  background: transparent;
+  transition: background var(--motion-fast) var(--ease-out);
+}
+
+.home-stat + .home-stat {
+  border-left: 1px solid var(--divider-soft);
 }
 
 .home-stat:hover {
-  border-color: var(--accent-soft-border);
+  background: var(--panel-muted);
 }
 
 .home-stat span {
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
   font-size: 10px;
 }
 
 .home-stat strong {
   color: var(--text-primary);
-  font-size: 18px;
+  font-size: 16px;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
 
 .home-stat small {
   color: var(--text-tertiary);
   font-size: 9.5px;
+}
+
+@media (max-width: 620px) {
+  .home-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .home-stat {
+    padding: 9px 12px;
+  }
+
+  .home-stat:nth-child(3) {
+    border-left: 0;
+    border-top: 1px solid var(--divider-soft);
+  }
+
+  .home-stat:nth-child(4) {
+    border-top: 1px solid var(--divider-soft);
+  }
 }
 
 .home-heatmap {

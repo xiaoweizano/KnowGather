@@ -271,6 +271,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', handleFindShortcut
 }
 
 .editor-body {
+  position: relative;
   display: flex;
   min-height: 0;
   flex: 1;

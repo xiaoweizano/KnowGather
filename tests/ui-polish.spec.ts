@@ -118,6 +118,16 @@ describe('focus, theme and companion preferences', () => {
     expect(storage.getItem('shizhi.zoom')).toBe('80')
   })
 
+  it('renders a small time-aware companion room with day and rest props', async () => {
+    const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
+    expect(home).toContain('`scene-${dayPhase}`')
+    expect(home).toContain('class="home-companion-room"')
+    expect(home).toContain('class="room-window"')
+    expect(home).toContain('class="room-desk"')
+    expect(home).toContain('class="room-bed"')
+    expect(home).toContain('.home-companion-art.scene-night .room-window')
+  })
+
   it('follows a local-time daily routine and avoids premature sleepy states', async () => {
     const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
     expect(home).toContain('new Date().getHours()')

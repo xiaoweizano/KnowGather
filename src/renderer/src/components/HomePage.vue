@@ -343,7 +343,14 @@ function journalDate(value: string): string {
           :aria-label="t('home.mascot.interact')"
           @click="toggleCompanionPanel"
         >
-          <span class="home-companion-art" :class="`stage-${Math.min(4, ui.companionLevel >= 5 ? 4 : ui.companionLevel >= 3 ? 3 : ui.companionLevel >= 2 ? 2 : 1)}`">
+          <span class="home-companion-art" :class="[`stage-${Math.min(4, ui.companionLevel >= 5 ? 4 : ui.companionLevel >= 3 ? 3 : ui.companionLevel >= 2 ? 2 : 1)}`, `scene-${dayPhase}`]">
+            <span class="home-companion-room" aria-hidden="true">
+              <span class="room-window"><span>{{ dayPhase === 'night' ? '☾' : dayPhase === 'middayRest' ? '☼' : '☀' }}</span></span>
+              <span class="room-shelf"><i /><i /><i /></span>
+              <span class="room-plant">✿</span>
+              <span v-if="dayPhase === 'night' || dayPhase === 'middayRest'" class="room-bed"><i /></span>
+              <span v-else class="room-desk"><i /></span>
+            </span>
             <ShizhiMascot compact :variant="ui.companionStyle" :src="ui.customCompanionUrl" :mood="mascotMood" :reaction="companionInteraction" :reaction-key="companionReactionKey" />
             <span v-if="ui.companionAccessory !== 'none'" :key="companionReactionKey" class="home-companion-accessory is-reacting" :class="`accessory-${ui.companionAccessory}`" aria-hidden="true">{{ wardrobeItems.find((item) => item.value === ui.companionAccessory)?.symbol }}</span>
             <span class="home-companion-sparkle sparkle-one" aria-hidden="true">✦</span>
@@ -642,6 +649,96 @@ function journalDate(value: string): string {
   place-items: center;
   isolation: isolate;
 }
+
+.home-companion-room {
+  position: absolute;
+  inset: 8px 2px 4px;
+  z-index: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--accent) 14%, var(--border-soft));
+  border-radius: 15px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-faint) 72%, var(--panel-bg)) 0%, color-mix(in srgb, var(--panel-bg) 94%, transparent) 72%);
+  box-shadow: inset 0 -9px 0 color-mix(in srgb, var(--accent) 5%, transparent);
+  transition: background 500ms ease, border-color 500ms ease;
+}
+.home-companion-room::after {
+  position: absolute;
+  right: 0;
+  bottom: 8px;
+  left: 0;
+  height: 1px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  content: '';
+}
+.room-window {
+  position: absolute;
+  top: 10px;
+  left: 9px;
+  display: grid;
+  width: 28px;
+  height: 34px;
+  place-items: center;
+  border: 2px solid color-mix(in srgb, var(--accent) 22%, var(--border-soft));
+  border-radius: 7px;
+  background: color-mix(in srgb, #fff 62%, var(--accent-faint));
+  box-shadow: inset 0 -10px 0 color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.room-window::before,
+.room-window::after {
+  position: absolute;
+  background: color-mix(in srgb, var(--accent) 17%, transparent);
+  content: '';
+}
+.room-window::before { width: 1px; height: 100%; }
+.room-window::after { width: 100%; height: 1px; }
+.room-window span { z-index: 1; color: var(--accent-strong); font-size: 12px; line-height: 1; }
+.room-shelf {
+  position: absolute;
+  top: 13px;
+  right: 9px;
+  display: flex;
+  width: 26px;
+  height: 13px;
+  align-items: end;
+  justify-content: center;
+  gap: 2px;
+  border-bottom: 2px solid color-mix(in srgb, var(--accent) 24%, var(--border-soft));
+}
+.room-shelf i { width: 5px; height: 9px; border-radius: 2px 2px 0 0; background: color-mix(in srgb, var(--accent) 38%, #d7c9ef); }
+.room-shelf i:nth-child(2) { height: 7px; background: color-mix(in srgb, #d4a56a 48%, var(--accent-faint)); }
+.room-plant { position: absolute; right: 9px; bottom: 12px; color: #79a98c; font-size: 16px; text-shadow: 0 2px 4px #79a98c33; }
+.room-desk {
+  position: absolute;
+  bottom: 13px;
+  left: 8px;
+  width: 37px;
+  height: 7px;
+  border-radius: 3px;
+  background: color-mix(in srgb, #c99e79 42%, var(--accent-faint));
+}
+.room-desk::before,
+.room-desk::after { position: absolute; top: 6px; width: 2px; height: 9px; background: color-mix(in srgb, #c99e79 45%, var(--border-soft)); content: ''; }
+.room-desk::before { left: 5px; }
+.room-desk::after { right: 5px; }
+.room-desk i { position: absolute; left: 10px; top: -6px; width: 13px; height: 6px; border-radius: 3px 3px 0 0; background: color-mix(in srgb, var(--accent) 24%, #fff); }
+.room-bed {
+  position: absolute;
+  right: 7px;
+  bottom: 13px;
+  width: 39px;
+  height: 13px;
+  border-radius: 7px 7px 3px 3px;
+  background: color-mix(in srgb, #a99bd8 30%, var(--panel-strong));
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.room-bed i { position: absolute; top: -4px; left: 5px; width: 13px; height: 7px; border-radius: 5px; background: color-mix(in srgb, #fff 82%, var(--accent-faint)); }
+.home-companion-art.scene-middayRest .home-companion-room,
+.home-companion-art.scene-night .home-companion-room {
+  background: linear-gradient(180deg, color-mix(in srgb, #9b91c9 20%, var(--panel-bg)), color-mix(in srgb, #8b82b5 8%, var(--panel-bg)) 75%);
+}
+.home-companion-art.scene-night .room-window { background: color-mix(in srgb, #35365e 32%, var(--panel-bg)); border-color: color-mix(in srgb, #8c8bc9 42%, var(--border-soft)); }
+.home-companion-art.scene-night .room-window span { color: #e6dca8; }
+.home-companion-art.scene-middayRest .room-window { background: color-mix(in srgb, #e8c98c 28%, var(--panel-bg)); }
 
 .home-companion-art::before {
   position: absolute;

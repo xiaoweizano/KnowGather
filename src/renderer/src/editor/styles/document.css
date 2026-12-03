@@ -688,6 +688,19 @@
 .shizhi-editor .shizhi-callout > p:first-child { margin-top: 0; }
 .shizhi-editor .shizhi-callout > *:last-child { margin-bottom: 0; }
 
+.shizhi-editor .shizhi-callout p,
+.shizhi-editor .shizhi-toggle-body p,
+.shizhi-editor .shizhi-column p {
+  margin-bottom: 0.5em;
+  line-height: 1.65;
+}
+
+.shizhi-editor .shizhi-callout p:last-child,
+.shizhi-editor .shizhi-toggle-body p:last-child,
+.shizhi-editor .shizhi-column p:last-child {
+  margin-bottom: 0;
+}
+
 /* --- toggle ------------------------------------------------------------- */
 .shizhi-editor .shizhi-toggle {
   margin: 1.05em 0 1.2em;

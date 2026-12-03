@@ -26,7 +26,7 @@ watch(() => documentStore.saveState.phase, (phase, previous) => {
   lastCelebrationAt = now
   celebrationKey.value += 1
 })
-const companionMood = computed(() => {
+const companionMood = computed<'idle' | 'thinking' | 'curious'>(() => {
   if (documentStore.saveState.phase === 'saving' || documentStore.saveState.phase === 'dirty') return 'thinking'
   if (documentStore.saveState.phase === 'error') return 'curious'
   return 'idle'
@@ -134,16 +134,11 @@ const saveTone = computed(() => {
   font-size: 10.5px;
 }
 
-.status-companion {
+.status-companion.shizhi-mascot.is-compact {
   width: 28px;
   height: 28px;
   flex: 0 0 28px;
   margin-left: 2px;
-}
-
-.status-companion :deep(.shizhi-mascot) {
-  width: 28px;
-  height: 28px;
 }
 
 .status-left,

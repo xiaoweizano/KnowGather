@@ -121,6 +121,14 @@ const enUS: Messages = {
   'home.mascot.tip1': 'Take a break and look far away for a moment.',
   'home.mascot.tip2': 'Write the idea down first, tidy it up later.',
   'home.mascot.tip3': 'A little each day adds up surprisingly fast.',
+  'home.mascot.interact': 'Interact with the Shizhi companion',
+  'home.mascot.panelTitle': 'What shall we do together?',
+  'home.mascot.actionPet': 'Give a little pat',
+  'home.mascot.actionFocus': 'Focus together',
+  'home.mascot.actionRest': 'Take a break',
+  'home.mascot.responsePet': 'Hehe, that tickles!',
+  'home.mascot.responseFocus': 'Let’s focus on just one thing at a time.',
+  'home.mascot.responseRest': 'Phew… a little pause is always okay.',
 
   // ---------------------------------------------------------------- library
   'library.title': 'My library',

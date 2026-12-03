@@ -121,6 +121,14 @@ const zhCN: Messages = {
   'home.mascot.tip1': '休息一下，看看远处吧～',
   'home.mascot.tip2': '把想法先写下来，整理可以稍后再说。',
   'home.mascot.tip3': '每天一点记录，回头看会很惊喜。',
+  'home.mascot.interact': '和拾知萌宠互动',
+  'home.mascot.panelTitle': '想一起做点什么？',
+  'home.mascot.actionPet': '摸摸头',
+  'home.mascot.actionFocus': '一起专注一会儿',
+  'home.mascot.actionRest': '休息一下',
+  'home.mascot.responsePet': '嘿嘿，被你摸到了！',
+  'home.mascot.responseFocus': '好，我们专心完成眼前这一件事。',
+  'home.mascot.responseRest': '呼……放松一下，再继续也不迟。',
 
   // ---------------------------------------------------------------- library
   'library.title': '我的知识库',

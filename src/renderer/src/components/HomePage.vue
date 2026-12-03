@@ -28,6 +28,8 @@ const { t, locale } = useI18n()
 const activity = computed(() => documentStore.activity)
 const activityLoaded = computed(() => documentStore.activityLoaded)
 const greetingIndex = ref(0)
+const companionPanelOpen = ref(false)
+const companionInteraction = ref<'idle' | 'pet' | 'focus' | 'rest'>('idle')
 
 const recentDocuments = computed(() => [...documentStore.documents]
   .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
@@ -61,9 +63,20 @@ const companionTip = computed(() => {
   return tips[greetingIndex.value % tips.length]
 })
 
-const mascotMessage = computed(() => todayCount.value > 0
-  ? t('home.mascot.todayOne', { count: todayCount.value })
-  : t('home.mascot.todayNone'))
+const mascotMessage = computed(() => {
+  if (companionInteraction.value === 'pet') return t('home.mascot.responsePet')
+  if (companionInteraction.value === 'focus') return t('home.mascot.responseFocus')
+  if (companionInteraction.value === 'rest') return t('home.mascot.responseRest')
+  return todayCount.value > 0
+    ? t('home.mascot.todayOne', { count: todayCount.value })
+    : t('home.mascot.todayNone')
+})
+const mascotMood = computed<'idle' | 'happy' | 'curious' | 'thinking' | 'sleepy'>(() => {
+  if (companionInteraction.value === 'pet') return 'happy'
+  if (companionInteraction.value === 'focus') return 'thinking'
+  if (companionInteraction.value === 'rest') return 'sleepy'
+  return todayCount.value > 0 ? 'happy' : 'curious'
+})
 
 onMounted(() => {
   // Shared with the journal page; a failed read only leaves the heatmap empty.
@@ -72,6 +85,16 @@ onMounted(() => {
 
 function cycleGreeting(): void {
   greetingIndex.value += 1
+  companionInteraction.value = 'idle'
+}
+
+function toggleCompanionPanel(): void {
+  companionPanelOpen.value = !companionPanelOpen.value
+  if (!companionPanelOpen.value) companionInteraction.value = 'idle'
+}
+
+function interactWithCompanion(action: 'pet' | 'focus' | 'rest'): void {
+  companionInteraction.value = action
 }
 
 /** The home page is about today, so its primary action writes today's entry. */
@@ -108,11 +131,28 @@ function journalDate(value: string): string {
           </button>
         </div>
       </div>
-      <button v-if="ui.companionVisible" type="button" class="home-companion" @click="cycleGreeting">
-        <ShizhiMascot :variant="ui.companionStyle" :src="ui.customCompanionUrl" :mood="todayCount > 0 ? 'happy' : 'curious'" />
-        <span class="home-companion-bubble">{{ mascotMessage }}</span>
-        <small>{{ companionTip }}</small>
-      </button>
+      <div v-if="ui.companionVisible" class="home-companion">
+        <button
+          type="button"
+          class="home-companion-avatar"
+          :aria-expanded="companionPanelOpen"
+          :aria-label="t('home.mascot.interact')"
+          @click="toggleCompanionPanel"
+        >
+          <ShizhiMascot :variant="ui.companionStyle" :src="ui.customCompanionUrl" :mood="mascotMood" />
+          <span class="home-companion-bubble">{{ mascotMessage }}</span>
+          <small>{{ companionTip }}</small>
+        </button>
+        <div v-if="companionPanelOpen" class="home-companion-panel">
+          <span class="home-companion-panel-title">{{ t('home.mascot.panelTitle') }}</span>
+          <div class="home-companion-actions">
+            <button type="button" @click="interactWithCompanion('pet')">{{ t('home.mascot.actionPet') }}</button>
+            <button type="button" @click="interactWithCompanion('focus')">{{ t('home.mascot.actionFocus') }}</button>
+            <button type="button" @click="interactWithCompanion('rest')">{{ t('home.mascot.actionRest') }}</button>
+          </div>
+          <button type="button" class="home-companion-close" @click="toggleCompanionPanel">{{ t('common.close') }}</button>
+        </div>
+      </div>
     </header>
 
     <div class="home-stats">
@@ -301,18 +341,40 @@ function journalDate(value: string): string {
 }
 
 .home-companion {
+  position: relative;
   display: flex;
-  width: 176px;
+  width: 190px;
   flex: 0 0 auto;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 7px;
   padding: 8px 10px 10px;
   border: 1px solid var(--accent-soft-border);
   border-radius: 14px;
   background: color-mix(in srgb, var(--panel-strong) 86%, transparent);
-  cursor: pointer;
   text-align: center;
+}
+
+.home-companion-avatar {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  text-align: center;
+}
+
+.home-companion-avatar:focus-visible,
+.home-companion-actions button:focus-visible,
+.home-companion-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
 .home-companion :deep(.shizhi-mascot) {
@@ -330,6 +392,61 @@ function journalDate(value: string): string {
   color: var(--text-tertiary);
   font-size: 9px;
   line-height: 1.4;
+}
+
+.home-companion-panel {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px;
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  background: var(--panel-bg);
+  text-align: left;
+  animation: home-rise 160ms var(--ease-out) both;
+}
+
+.home-companion-panel-title {
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.home-companion-actions {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 5px;
+}
+
+.home-companion-actions button,
+.home-companion-close {
+  min-height: 28px;
+  padding: 5px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: 7px;
+  background: var(--panel-strong);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  text-align: left;
+  transition: background var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
+}
+
+.home-companion-actions button:hover,
+.home-companion-close:hover {
+  border-color: var(--accent-soft-border);
+  background: var(--accent-faint);
+  color: var(--accent-strong);
+}
+
+.home-companion-close {
+  align-self: flex-end;
+  min-height: 24px;
+  border-color: transparent;
+  background: transparent;
+  text-align: center;
 }
 
 .home-stats {

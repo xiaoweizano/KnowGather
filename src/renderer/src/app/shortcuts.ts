@@ -13,6 +13,7 @@ export interface ShortcutDefinition {
 export type AppCommandId =
   | 'new-document'
   | 'search'
+  | 'command-palette'
   | 'focus-mode'
   | 'toggle-theme'
   | 'open-settings'
@@ -23,6 +24,7 @@ export type AppCommandId =
 export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
   { id: 'new-document', labelKey: 'shortcuts.newDocument', defaultBinding: 'Ctrl+N', group: 'app', editable: true },
   { id: 'search', labelKey: 'shortcuts.search', defaultBinding: 'Ctrl+K', group: 'app', editable: true },
+  { id: 'command-palette', labelKey: 'shortcuts.commandPalette', defaultBinding: 'Ctrl+P', group: 'app', editable: true },
   { id: 'focus-mode', labelKey: 'shortcuts.focusMode', defaultBinding: 'Ctrl+Shift+F', group: 'app', editable: true },
   { id: 'toggle-theme', labelKey: 'shortcuts.toggleTheme', defaultBinding: 'Ctrl+Shift+T', group: 'app', editable: true },
   { id: 'open-settings', labelKey: 'shortcuts.openSettings', defaultBinding: 'Ctrl+,', group: 'app', editable: true },

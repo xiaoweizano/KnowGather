@@ -46,6 +46,10 @@ export interface AppSettings {
   reminderEnabled: boolean
   /** Local `HH:mm`, 24-hour. */
   reminderTime: string
+  /** Nightly AI pass that summarizes the day and suggests tags. */
+  aiAutoOrganize: boolean
+  /** Local `HH:mm`, 24-hour, for the nightly pass. */
+  aiAutoOrganizeTime: string
   /** Daily writing goals; 0 disables a goal. */
   goalDailyChars: number
   goalDailyEntries: number
@@ -82,6 +86,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   captureTarget: 'today-journal',
   reminderEnabled: false,
   reminderTime: '20:30',
+  aiAutoOrganize: false,
+  aiAutoOrganizeTime: '21:30',
   goalDailyChars: 0,
   goalDailyEntries: 0,
   goalStreak: 0,
@@ -205,6 +211,8 @@ export function normalizeAppSettings(input: unknown): AppSettings {
     captureTarget: candidate.captureTarget === 'new-document' ? 'new-document' : 'today-journal',
     reminderEnabled: candidate.reminderEnabled === true,
     reminderTime: normalizeReminderTime(candidate.reminderTime),
+    aiAutoOrganize: candidate.aiAutoOrganize === true,
+    aiAutoOrganizeTime: normalizeReminderTime(candidate.aiAutoOrganizeTime),
     goalDailyChars: Math.round(clampSetting(candidate.goalDailyChars, 0, MAX_GOAL_DAILY_CHARS, 0)),
     goalDailyEntries: Math.round(clampSetting(candidate.goalDailyEntries, 0, MAX_GOAL_DAILY_ENTRIES, 0)),
     goalStreak: Math.round(clampSetting(candidate.goalStreak, 0, MAX_GOAL_STREAK, 0)),
@@ -230,7 +238,7 @@ export function validateAppSettingsPatch(value: unknown): AppSettingsPatch {
     if (value.locale !== 'zh-CN' && value.locale !== 'en-US') throw new TypeError('Invalid locale')
     patch.locale = value.locale
   }
-  for (const key of ['autoLaunch', 'silentStart', 'hideFromTaskbar', 'minimizeToTray', 'closeToTray', 'autoCheckUpdates', 'autoBackup', 'reminderEnabled', 'syncEnabled'] as const) {
+  for (const key of ['autoLaunch', 'silentStart', 'hideFromTaskbar', 'minimizeToTray', 'closeToTray', 'autoCheckUpdates', 'autoBackup', 'reminderEnabled', 'syncEnabled', 'aiAutoOrganize'] as const) {
     if (key in value) {
       if (typeof value[key] !== 'boolean') throw new TypeError(`Invalid ${key}`)
       patch[key] = value[key]
@@ -255,6 +263,10 @@ export function validateAppSettingsPatch(value: unknown): AppSettingsPatch {
       throw new TypeError('Reminder time must be HH:mm')
     }
     patch.reminderTime = time
+  }
+  if ('aiAutoOrganizeTime' in value) {
+    if (typeof value.aiAutoOrganizeTime !== 'string') throw new TypeError('Invalid auto-organize time')
+    patch.aiAutoOrganizeTime = normalizeReminderTime(value.aiAutoOrganizeTime)
   }
   if ('updateFeedUrl' in value) patch.updateFeedUrl = normalizeFeedUrl(value.updateFeedUrl)
   if ('aiPermissionMode' in value) {

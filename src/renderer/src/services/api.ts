@@ -1,7 +1,16 @@
 import type { ShizhiApi } from '../../../shared/api'
 import { detectDesktopPlatform } from '../../../shared/platform'
-import type { AttachmentReference, DocumentRecord, DocumentSavePayload, SaveReceipt, SavedSearchView } from '../../../shared/document'
+import type {
+  AttachmentReference,
+  DocumentRecord,
+  DocumentSavePayload,
+  JournalSavePayload,
+  SaveReceipt,
+  SavedSearchView,
+  TaskItemHit,
+} from '../../../shared/document'
 import { documentToPlainMarkdown } from '../../../shared/documentText'
+import { applyTaskCheck, recordTaskHits, taskSavePayload } from '../../../shared/taskScan'
 import {
   buildAiChatRequest,
   DEFAULT_AI_CONFIG,
@@ -127,6 +136,51 @@ const browserApi: ShizhiApi = {
       window.open(url, '_blank', 'noopener,noreferrer')
     },
     saveAs: async () => ({ saved: false }),
+    // The browser fallback keeps no real attachment files on disk, so there is
+    // nothing to inventory and no orphan to sweep.
+    listInventory: async () => [],
+    deleteOrphans: async () => 0,
+  },
+  tasks: {
+    list: async () => {
+      const [documents, journals] = await Promise.all([
+        browserRepository.list(),
+        browserRepository.listJournals(),
+      ])
+      const hits: TaskItemHit[] = []
+      for (const summary of documents) {
+        const record = await browserRepository.get(summary.id)
+        if (record) hits.push(...recordTaskHits('document', record))
+      }
+      for (const summary of journals) {
+        const record = await browserRepository.getJournal(summary.id)
+        if (record) hits.push(...recordTaskHits('journal', record))
+      }
+      return hits.sort((a, b) =>
+        Number(a.checked) - Number(b.checked) || b.updatedAt.localeCompare(a.updatedAt))
+    },
+    toggle: async (kind, id, path, checked) => {
+      const record = kind === 'document'
+        ? await browserRepository.get(id)
+        : await browserRepository.getJournal(id)
+      if (!record) return null
+      const applied = applyTaskCheck(record.content, path, checked)
+      if (!applied) return null
+      const payload = taskSavePayload(record, kind)
+      const receipt = kind === 'document'
+        ? await browserRepository.save(payload as DocumentSavePayload)
+        : await browserRepository.saveJournal(payload as JournalSavePayload)
+      return {
+        kind,
+        id,
+        title: record.title,
+        blockId: applied.blockId,
+        path: [...path],
+        text: applied.text,
+        checked: applied.checked,
+        updatedAt: receipt.savedAt,
+      }
+    },
   },
   imports: {
     pick: async () => ({ canceled: true, documents: [], failures: [], skipped: [] }),
@@ -243,6 +297,7 @@ const browserApi: ShizhiApi = {
     },
     // Browser mode has no agent loop: a tool call can never be parked here.
     approve: async () => undefined,
+    organizeNow: async () => ({ ok: false, status: 'error' as const, message: 'AI 自动整理需要桌面版' }),
     onEvent: (handler) => {
       const listener = (event: Event): void => {
         const detail = (event as CustomEvent<unknown>).detail

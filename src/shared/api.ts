@@ -1,4 +1,5 @@
 import type {
+  AttachmentInventoryItem,
   AttachmentReference,
   BacklinkHit,
   CategoryRecord,
@@ -16,6 +17,7 @@ import type {
   SaveReceipt,
   SearchHit,
   SemanticHit,
+  TaskItemHit,
   TiptapDocument,
 } from './document.js'
 import type {
@@ -191,6 +193,12 @@ export interface ShizhiApi {
     /** Referenceable top-level blocks of one record. */
     blocks(kind: RecordKind, id: string): Promise<DocumentBlockList | null>
   }
+  tasks: {
+    /** Every checkbox item across the library, unfinished first. */
+    list(): Promise<TaskItemHit[]>
+    /** Flips one checkbox; null when the record or its scan path is stale. */
+    toggle(kind: RecordKind, id: string, path: number[], checked: boolean): Promise<TaskItemHit | null>
+  }
   attachments: {
     pickImages(): Promise<AttachmentReference[]>
     pickFiles(): Promise<AttachmentReference[]>
@@ -201,6 +209,10 @@ export interface ShizhiApi {
     /** Hands the stored file to the OS so the user can open it. */
     open(url: string): Promise<void>
     saveAs(url: string): Promise<{ saved: boolean; path?: string }>
+    /** Attachment library: every stored file with where it is referenced. */
+    listInventory(): Promise<AttachmentInventoryItem[]>
+    /** Deletes stored files that are still unreferenced; returns how many went. */
+    deleteOrphans(urls: string[]): Promise<number>
   }
   imports: {
     pick(request: ImportRequest): Promise<ImportPreviewResult>
@@ -283,6 +295,13 @@ export interface ShizhiApi {
     cancel(requestId: string): Promise<void>
     /** Answers an `approval` event; `remember` allows this tool for the session. */
     approve(requestId: string, toolUseId: string, decision: 'allow' | 'deny', remember?: boolean): Promise<void>
+    /** Runs the nightly auto-organize pass immediately; reports what it did. */
+    organizeNow(): Promise<{
+      ok: boolean
+      status?: 'written' | 'idle' | 'error'
+      title?: string
+      message?: string
+    }>
     onEvent(handler: (event: AiChatEvent) => void): () => void
     /** Fires when a tool wrote to the knowledge base, so views can refresh. */
     onDocumentsChanged(handler: () => void): () => void
@@ -333,12 +352,16 @@ export const IPC_CHANNELS = {
   searchViewsRemove: 'shizhi:search:views-remove',
   knowledgeBacklinks: 'shizhi:knowledge:backlinks',
   knowledgeBlocks: 'shizhi:knowledge:blocks',
+  tasksList: 'shizhi:tasks:list',
+  tasksToggle: 'shizhi:tasks:toggle',
   attachmentsPickImages: 'shizhi:attachments:pick-images',
   attachmentsPickFiles: 'shizhi:attachments:pick-files',
   attachmentsSaveImage: 'shizhi:attachments:save-image',
   attachmentsAddBytes: 'shizhi:attachments:add-bytes',
   attachmentsOpen: 'shizhi:attachments:open',
   attachmentsSaveAs: 'shizhi:attachments:save-as',
+  attachmentsListInventory: 'shizhi:attachments:list-inventory',
+  attachmentsDeleteOrphans: 'shizhi:attachments:delete-orphans',
   importsPick: 'shizhi:imports:pick',
   clipperFetch: 'shizhi:clipper:fetch',
   vaultPick: 'shizhi:vault:pick',
@@ -380,6 +403,7 @@ export const IPC_CHANNELS = {
   aiCancel: 'shizhi:ai:cancel',
   aiEvent: 'shizhi:ai:event',
   aiApprove: 'shizhi:ai:approve',
+  aiOrganizeNow: 'shizhi:ai:organize-now',
   aiDocumentsChanged: 'shizhi:ai:documents-changed',
   aiLoadConversations: 'shizhi:ai:load-conversations',
   aiSaveConversations: 'shizhi:ai:save-conversations',

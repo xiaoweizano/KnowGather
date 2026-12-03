@@ -28,6 +28,7 @@ import {
 } from '../shared/ai.js'
 import { streamAiChat } from './aiClient.js'
 import { runAgent } from './agentRunner.js'
+import { runOrganizePass } from './organizeService.js'
 import { ApprovalBroker } from './aiApproval.js'
 import { buildToolRegistry } from './tools/index.js'
 import { buildSystemPrompt, withDocumentContext } from '../shared/systemPrompt.js'
@@ -199,6 +200,34 @@ export function registerIpcHandlers(
     await mkdir(dirname(selection.filePath), { recursive: true })
     await copyFile(resolved.path, selection.filePath)
     return { saved: true, path: selection.filePath }
+  })
+  ipcMain.handle(IPC_CHANNELS.attachmentsListInventory, async () => {
+    if (!attachments) return []
+    const [stored, usage] = await Promise.all([
+      attachments.listStored(),
+      repository.collectAttachmentUsage(),
+    ])
+    return stored.map((file) => ({ ...file, usedBy: usage.get(file.url) ?? [] }))
+  })
+  ipcMain.handle(IPC_CHANNELS.attachmentsDeleteOrphans, async (_event, urls) => {
+    if (!attachments) return 0
+    if (!Array.isArray(urls) || !urls.every((url) => typeof url === 'string')) {
+      throw new TypeError('Invalid orphan list')
+    }
+    // Usage is re-collected at delete time: a reference added since the page
+    // loaded must win over the stale list the renderer is holding.
+    const usage = await repository.collectAttachmentUsage()
+    const orphans = (urls as string[]).filter((url) => !usage.has(url))
+    return attachments.deleteUrls(orphans)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.tasksList, () => repository.listTasks())
+  ipcMain.handle(IPC_CHANNELS.tasksToggle, (_event, kind, id, path, checked) => {
+    if (kind !== 'document' && kind !== 'journal') throw new TypeError('Invalid record kind')
+    if (!Array.isArray(path) || !path.every((step) => Number.isInteger(step) && step >= 0)) {
+      throw new TypeError('Invalid task path')
+    }
+    return repository.toggleTask(kind, assertString(id), path, checked === true)
   })
 
   ipcMain.handle(IPC_CHANNELS.importsPick, async (event, request) => {
@@ -532,6 +561,14 @@ export function registerIpcHandlers(
         : { ok: false, message: failure, code: failureCode }
     }
     return reply.trim() ? { ok: true } : { ok: false, code: 'emptyReply' as const }
+  })
+  ipcMain.handle(IPC_CHANNELS.aiOrganizeNow, async () => {
+    if (!ai) return { ok: false, status: 'error' as const, message: 'AI configuration storage is unavailable' }
+    const config = await ai.get()
+    const outcome = await runOrganizePass(repository, config)
+    if (outcome.status === 'written') return { ok: true, status: 'written' as const, title: outcome.title }
+    if (outcome.status === 'idle') return { ok: true, status: 'idle' as const }
+    return { ok: false, status: 'error' as const, message: outcome.message }
   })
   ipcMain.handle(IPC_CHANNELS.aiChat, async (event, payload) => {
     if (!ai) throw new Error('AI configuration storage is unavailable')

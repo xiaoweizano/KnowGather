@@ -18,10 +18,13 @@ import type {
   SearchCorpusEntry,
   SearchHit,
   SyncRecordMeta,
+  TaskItemHit,
   TiptapDocument,
+  TiptapNode,
 } from '../shared/document.js'
 import { assignMissingBlockIds, BLOCK_ID_ATTRIBUTE } from '../shared/blockIds.js'
 import { extractWikiLinks } from '../shared/wikiLinks.js'
+import { applyTaskCheck, recordTaskHits, taskSavePayload } from '../shared/taskScan.js'
 import {
   isEmptySearchQuery,
   parseSearchQuery,
@@ -745,6 +748,94 @@ export class AtomicDocumentRepository {
     })
   }
 
+  /* ---------------------------------------------------------------- tasks */
+
+  /**
+   * Every checkbox item across the library, for the tasks view.
+   *
+   * Reads each record body once; a few hundred local records scan in well
+   * under a second and the view only loads when opened. Unfinished items
+   * first, then by which record changed most recently.
+   */
+  async listTasks(): Promise<TaskItemHit[]> {
+    const [documents, journals] = await Promise.all([this.list(), this.listJournals()])
+    const hits: TaskItemHit[] = []
+    for (const summary of documents) {
+      const record = await this.get(summary.id)
+      if (record) hits.push(...recordTaskHits('document', record))
+    }
+    for (const summary of journals) {
+      const record = await this.getJournal(summary.id)
+      if (record) hits.push(...recordTaskHits('journal', record))
+    }
+    return hits.sort((a, b) =>
+      Number(a.checked) - Number(b.checked) || b.updatedAt.localeCompare(a.updatedAt))
+  }
+
+  /**
+   * Flips one checkbox found by the tasks scan and returns the updated hit.
+   *
+   * A stale path (the record changed since the scan) or a deleted record
+   * returns null; the view then refreshes rather than writing to the wrong
+   * node. A single save also bumps the record's own history, which is correct:
+   * ticking a box is an edit like any other.
+   */
+  async toggleTask(
+    kind: RecordKind,
+    id: string,
+    path: readonly number[],
+    checked: boolean,
+  ): Promise<TaskItemHit | null> {
+    const record = kind === 'document' ? await this.get(id) : await this.getJournal(id)
+    if (!record) return null
+    const applied = applyTaskCheck(record.content, path, checked)
+    if (!applied) return null
+    const payload = taskSavePayload(record, kind)
+    const receipt = kind === 'document'
+      ? await this.save(payload as DocumentSavePayload)
+      : await this.saveJournal(payload as JournalSavePayload)
+    return {
+      kind,
+      id,
+      title: record.title,
+      blockId: applied.blockId,
+      path: [...path],
+      text: applied.text,
+      checked: applied.checked,
+      updatedAt: receipt.savedAt,
+    }
+  }
+
+  /* ----------------------------------------------------------- attachments */
+
+  /**
+   * Where every `shizhi-attachment://` URL in the library is referenced.
+   *
+   * Used by the attachment library to decorate each stored file with its
+   * reference count and to find orphans. Covers image and attachment nodes
+   * plus external-link marks, the three places an attachment URL can appear.
+   */
+  async collectAttachmentUsage(): Promise<Map<string, Array<{ kind: RecordKind; id: string; title: string }>>> {
+    const [documents, journals] = await Promise.all([this.list(), this.listJournals()])
+    const usage = new Map<string, Array<{ kind: RecordKind; id: string; title: string }>>()
+    const record = (url: string, kind: RecordKind, id: string, title: string): void => {
+      const refs = usage.get(url) ?? []
+      if (!refs.some((ref) => ref.id === id && ref.kind === kind)) refs.push({ kind, id, title })
+      usage.set(url, refs)
+    }
+    for (const summary of documents) {
+      const body = await this.get(summary.id)
+      if (!body) continue
+      for (const url of collectAttachmentUrls(body.content)) record(url, 'document', body.id, body.title)
+    }
+    for (const summary of journals) {
+      const body = await this.getJournal(summary.id)
+      if (!body) continue
+      for (const url of collectAttachmentUrls(body.content)) record(url, 'journal', body.id, body.title)
+    }
+    return usage
+  }
+
   /* -------------------------------------------------------------- backups */
 
   /** Whole library including bodies, for the backup writer. */
@@ -1420,3 +1511,23 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export type { TiptapDocument }
+
+/** Every attachment URL referenced by one body, in document order. */
+function collectAttachmentUrls(content: TiptapDocument): string[] {
+  const urls = new Set<string>()
+  const visit = (node: TiptapNode): void => {
+    // Image nodes carry the url as `src`, attachment nodes as `url`.
+    for (const candidate of [node.attrs?.url, node.attrs?.src]) {
+      if (typeof candidate === 'string' && candidate.startsWith('shizhi-attachment://')) urls.add(candidate)
+    }
+    if (Array.isArray(node.marks)) {
+      for (const mark of node.marks) {
+        const href = mark.attrs?.href
+        if (typeof href === 'string' && href.startsWith('shizhi-attachment://')) urls.add(href)
+      }
+    }
+    node.content?.forEach(visit)
+  }
+  content.content.forEach(visit)
+  return [...urls]
+}

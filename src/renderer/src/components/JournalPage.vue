@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import ActivityHeatmap from './ActivityHeatmap.vue'
+import CalendarMonth from './CalendarMonth.vue'
 import EditorPane from './EditorPane.vue'
 import PromoteJournalDialog from './PromoteJournalDialog.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
@@ -37,6 +38,7 @@ const actionError = ref<string | null>(null)
 const titleDraft = ref('')
 const toast = ref('')
 const templateMenuOpen = ref(false)
+const calendarOpen = ref(false)
 const reviewOpen = ref(false)
 const reviewBusy = ref(false)
 const promoteOpen = ref(false)
@@ -267,10 +269,19 @@ function monthLabel(key: string): string {
 const currentWords = computed(() => countDocumentCharacters(currentJournal.value?.content))
 
 function handleGlobalPointerDown(event: PointerEvent): void {
+  if (calendarOpen.value) {
+    const target = event.target as Element | null
+    if (!target?.closest('.calendar-popover, .calendar-anchor')) calendarOpen.value = false
+  }
   if (!templateMenuOpen.value) return
   const target = event.target as Element | null
   if (target?.closest('.template-menu, .template-anchor')) return
   templateMenuOpen.value = false
+}
+
+function openCalendarDay(dayKey: string): void {
+  calendarOpen.value = false
+  emit('openDay', dayKey)
 }
 
 onMounted(() => window.addEventListener('pointerdown', handleGlobalPointerDown))
@@ -291,6 +302,20 @@ onBeforeUnmount(() => {
           <p>{{ t('journal.subtitle') }}</p>
         </div>
         <div class="journal-header-actions">
+          <div class="calendar-anchor">
+            <button
+              type="button"
+              class="journal-today"
+              :title="t('calendar.open')"
+              :aria-expanded="calendarOpen"
+              @click="calendarOpen = !calendarOpen"
+            >
+              <AppIcon name="calendar" :size="14" /> {{ t('calendar.open') }}
+            </button>
+            <div v-if="calendarOpen" class="calendar-popover">
+              <CalendarMonth :days="journalDays" :selected="today" @open-day="openCalendarDay" />
+            </div>
+          </div>
           <button type="button" class="journal-today" :title="t('journal.review.open')" @click="reviewOpen = true">
             <AppIcon name="sparkles" :size="14" /> {{ t('journal.review.open') }}
           </button>
@@ -785,6 +810,23 @@ onBeforeUnmount(() => {
   padding: 6px;
   max-height: min(420px, calc(100vh - 160px));
   overflow-y: auto;
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  background: var(--panel-strong);
+  box-shadow: var(--shadow-float);
+}
+
+.calendar-anchor {
+  position: relative;
+}
+
+.calendar-popover {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 248px;
+  padding: 10px;
   border: 1px solid var(--border-soft);
   border-radius: 10px;
   background: var(--panel-strong);

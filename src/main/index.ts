@@ -15,6 +15,7 @@ import { registerIpcHandlers } from './ipc.js'
 import { JsonDocumentStore } from './jsonStore.js'
 import { setMainLocale, tm } from './locale.js'
 import { ReminderScheduler } from './reminderService.js'
+import { runOrganizePass } from './organizeService.js'
 import { SettingsStore } from './settingsStore.js'
 import { SyncService } from './sync/syncService.js'
 import { VaultService } from './vault/vaultService.js'
@@ -35,10 +36,12 @@ let servicesRegistered = false
 let quitting = false
 let settingsStore: SettingsStore | null = null
 let activityStore: ActivityStore | null = null
+let aiConfigStore: AiConfigStore | null = null
 let repository: AtomicDocumentRepository | null = null
 let backupService: BackupService | null = null
 let backupTimer: ReturnType<typeof setInterval> | null = null
 let reminderScheduler: ReminderScheduler | null = null
+let organizeScheduler: ReminderScheduler | null = null
 let captureState: CaptureShortcutState = { shortcut: '', registered: false }
 let syncService: SyncService | null = null
 let syncTimer: ReturnType<typeof setInterval> | null = null
@@ -102,7 +105,7 @@ async function createWindow(): Promise<void> {
   if (!STARTED_SILENT) {
     mainWindow.show()
   }
-  if (settings?.minimizeToTray) bindMinimizeToTray(mainWindow)
+  bindMinimizeToTray(mainWindow)
   hardenWebContents(mainWindow)
 }
 
@@ -145,14 +148,34 @@ async function openExternalSafe(url: string): Promise<void> {
 }
 
 let currentCloseToTray = false
+let currentMinimizeToTray = false
 
 function bindMinimizeToTray(window: BrowserWindow): void {
   // This Electron version exposes `minimize` without a cancellable event, so the
   // window minimises and is then hidden; the tray restores it identically.
   window.on('minimize', () => {
-    if (!tray) return
+    if (!currentMinimizeToTray || !tray) return
     window.hide()
   })
+}
+
+/**
+ * Creates or destroys the tray so it exists exactly while a tray-related
+ * setting wants it; called on every change to those settings, which is what
+ * makes the toggles take effect without a restart.
+ */
+function syncTrayPresence(): void {
+  if (currentCloseToTray || currentMinimizeToTray) {
+    createTray()
+    return
+  }
+  if (tray) {
+    tray.destroy()
+    tray = null
+    // The window can only be hidden by these settings, so if it is invisible
+    // now the tray it hides in is the one that just went away.
+    if (mainWindow && !mainWindow.isVisible()) showWindow()
+  }
 }
 
 function showWindow(): void {
@@ -235,6 +258,42 @@ function applyReminder(settings: { reminderEnabled: boolean; reminderTime: strin
     })
     notification.show()
   })
+}
+
+function applyOrganize(settings: { aiAutoOrganize: boolean; aiAutoOrganizeTime: string }): void {
+  organizeScheduler ??= new ReminderScheduler()
+  organizeScheduler.update(settings.aiAutoOrganize, settings.aiAutoOrganizeTime, () => {
+    void runOrganize()
+  })
+}
+
+/**
+ * One nightly pass; the toast notification is the only failure surface, so a
+ * background run never interrupts the user with a dialog.
+ */
+async function runOrganize(): Promise<void> {
+  if (!repository || !aiConfigStore) return
+  try {
+    const config = await aiConfigStore.get()
+    const outcome = await runOrganizePass(repository, config)
+    if (outcome.status === 'idle') return
+    const notification = new Notification(
+      outcome.status === 'written'
+        ? {
+            title: tm('organizeDoneTitle'),
+            body: tm('organizeDoneBody').replace('{title}', outcome.title),
+          }
+        : {
+            title: tm('organizeFailedTitle'),
+            body: outcome.message,
+          },
+    )
+    notification.on('click', () => showWindow())
+    notification.show()
+  } catch {
+    // The scheduled run stays silent on failure; the settings button is where
+    // errors are shown to the user.
+  }
 }
 
 function createTray(): void {
@@ -370,7 +429,7 @@ function registerApplicationServices(): void {
   const attachments = new AttachmentStore(join(userDataPath, 'attachments'))
   settingsStore = new SettingsStore(userDataPath)
   activityStore = new ActivityStore(userDataPath)
-  const aiConfigStore = new AiConfigStore(userDataPath, {
+  aiConfigStore = new AiConfigStore(userDataPath, {
     // safeStorage uses DPAPI on Windows and the Keychain on macOS. When the OS
     // backend refuses (a Linux desktop without a keyring), a plain key is kept
     // instead of making the assistant unusable.
@@ -404,7 +463,7 @@ function registerApplicationServices(): void {
     if (embeddingTimer) clearTimeout(embeddingTimer)
     embeddingTimer = setTimeout(() => {
       embeddingTimer = null
-      void aiConfigStore.get()
+      void aiConfigStore?.get()
         .then((config) => embeddingIndex.ensureIndex(config))
         .catch(() => undefined)
     }, delay)
@@ -462,6 +521,10 @@ function registerApplicationServices(): void {
         rebuildTrayMenu()
       }
       currentCloseToTray = patch.closeToTray ?? currentCloseToTray
+      currentMinimizeToTray = patch.minimizeToTray ?? currentMinimizeToTray
+      if (patch.closeToTray !== undefined || patch.minimizeToTray !== undefined) {
+        syncTrayPresence()
+      }
       if (patch.autoBackup !== undefined || patch.backupIntervalDays !== undefined) {
         void settingsStore?.get().then((current) => {
           scheduleAutomaticBackup(current.autoBackup, current.backupIntervalDays)
@@ -471,6 +534,8 @@ function registerApplicationServices(): void {
         patch.captureShortcut !== undefined
         || patch.reminderEnabled !== undefined
         || patch.reminderTime !== undefined
+        || patch.aiAutoOrganize !== undefined
+        || patch.aiAutoOrganizeTime !== undefined
         || patch.syncEnabled !== undefined
         || patch.syncFolder !== undefined
         || patch.syncIntervalMinutes !== undefined
@@ -478,6 +543,7 @@ function registerApplicationServices(): void {
         void settingsStore?.get().then((current) => {
           applyGlobalCapture(current.captureShortcut)
           applyReminder(current)
+          applyOrganize(current)
           scheduleFolderSync(current.syncEnabled && Boolean(current.syncFolder), current.syncIntervalMinutes)
         }).catch(() => undefined)
       }
@@ -494,6 +560,7 @@ async function applyStartupSettings(): Promise<void> {
   if (!settings) return
   setMainLocale(settings.locale)
   currentCloseToTray = settings.closeToTray
+  currentMinimizeToTray = settings.minimizeToTray
   if (app.isPackaged) {
     app.setLoginItemSettings({
       openAtLogin: settings.autoLaunch,
@@ -503,6 +570,7 @@ async function applyStartupSettings(): Promise<void> {
   if (settings.closeToTray || settings.minimizeToTray) createTray()
   applyGlobalCapture(settings.captureShortcut)
   applyReminder(settings)
+  applyOrganize(settings)
   scheduleFolderSync(settings.syncEnabled && Boolean(settings.syncFolder), settings.syncIntervalMinutes)
   if (settings.autoCheckUpdates && settings.updateFeedUrl) {
     // Fire and forget: a failed check must never block startup.
@@ -573,6 +641,7 @@ app.on('before-quit', () => {
 app.on('will-quit', () => {
   globalShortcut.unregisterAll()
   reminderScheduler?.dispose()
+  organizeScheduler?.dispose()
   if (syncTimer) clearInterval(syncTimer)
 })
 

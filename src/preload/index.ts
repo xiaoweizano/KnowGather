@@ -47,6 +47,11 @@ const api: ShizhiApi = {
     blocks: (kind, id) =>
       ipcRenderer.invoke(IPC_CHANNELS.knowledgeBlocks, kind, id) as ReturnType<ShizhiApi['knowledge']['blocks']>,
   },
+  tasks: {
+    list: () => ipcRenderer.invoke(IPC_CHANNELS.tasksList) as ReturnType<ShizhiApi['tasks']['list']>,
+    toggle: (kind, id, path, checked) =>
+      ipcRenderer.invoke(IPC_CHANNELS.tasksToggle, kind, id, path, checked) as ReturnType<ShizhiApi['tasks']['toggle']>,
+  },
   embeddings: {
     status: () => ipcRenderer.invoke(IPC_CHANNELS.embeddingsStatus) as ReturnType<ShizhiApi['embeddings']['status']>,
     rebuild: () => ipcRenderer.invoke(IPC_CHANNELS.embeddingsRebuild) as Promise<void>,
@@ -58,6 +63,8 @@ const api: ShizhiApi = {
     addBytes: (payload) => ipcRenderer.invoke(IPC_CHANNELS.attachmentsAddBytes, payload) as ReturnType<ShizhiApi['attachments']['addBytes']>,
     open: (url) => ipcRenderer.invoke(IPC_CHANNELS.attachmentsOpen, url) as ReturnType<ShizhiApi['attachments']['open']>,
     saveAs: (url) => ipcRenderer.invoke(IPC_CHANNELS.attachmentsSaveAs, url) as ReturnType<ShizhiApi['attachments']['saveAs']>,
+    listInventory: () => ipcRenderer.invoke(IPC_CHANNELS.attachmentsListInventory) as ReturnType<ShizhiApi['attachments']['listInventory']>,
+    deleteOrphans: (urls) => ipcRenderer.invoke(IPC_CHANNELS.attachmentsDeleteOrphans, urls) as ReturnType<ShizhiApi['attachments']['deleteOrphans']>,
   },
   imports: {
     pick: (request) => ipcRenderer.invoke(IPC_CHANNELS.importsPick, request) as ReturnType<ShizhiApi['imports']['pick']>,
@@ -138,6 +145,7 @@ const api: ShizhiApi = {
     cancel: (requestId) => ipcRenderer.invoke(IPC_CHANNELS.aiCancel, requestId) as Promise<void>,
     approve: (requestId, toolUseId, decision, remember) =>
       ipcRenderer.invoke(IPC_CHANNELS.aiApprove, requestId, toolUseId, decision, remember === true) as Promise<void>,
+    organizeNow: () => ipcRenderer.invoke(IPC_CHANNELS.aiOrganizeNow) as ReturnType<ShizhiApi['ai']['organizeNow']>,
     onEvent: (handler) => {
       // The main process sends one JSON payload; re-validate it so a malformed
       // event cannot reach the renderer as an arbitrary object.

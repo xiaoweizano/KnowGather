@@ -11,6 +11,31 @@ const api = getShizhiApi()
 const captureState = ref<{ shortcut: string; registered: boolean }>({ shortcut: '', registered: false })
 const busy = ref(false)
 const error = ref<string | null>(null)
+const organizing = ref(false)
+const organizeNote = ref<{ ok: boolean; text: string } | null>(null)
+
+async function organizeNow(): Promise<void> {
+  if (organizing.value) return
+  organizing.value = true
+  organizeNote.value = null
+  try {
+    const result = await api.ai.organizeNow()
+    if (result.status === 'written') {
+      organizeNote.value = { ok: true, text: t('settings.writing.organizeDone', { title: result.title ?? '' }) }
+    } else if (result.status === 'idle') {
+      organizeNote.value = { ok: true, text: t('settings.writing.organizeIdle') }
+    } else {
+      organizeNote.value = { ok: false, text: t('settings.writing.organizeFailed', { message: result.message ?? '' }) }
+    }
+  } catch (cause) {
+    organizeNote.value = {
+      ok: false,
+      text: t('settings.writing.organizeFailed', { message: cause instanceof Error ? cause.message : String(cause) }),
+    }
+  } finally {
+    organizing.value = false
+  }
+}
 
 async function refreshCaptureState(): Promise<void> {
   try {
@@ -107,6 +132,45 @@ function numberValue(event: Event): number {
             @change="apply({ reminderTime: ($event.target as HTMLInputElement).value })"
           />
         </div>
+      </div>
+    </div>
+
+    <div class="settings-sect">
+      <div class="sect-head"><h2>{{ t('settings.writing.organizeTitle') }}</h2></div>
+      <div class="sect-rows">
+        <div class="settings-row">
+          <div class="settings-copy">
+            <strong>{{ t('settings.writing.organizeEnabled') }}</strong>
+            <small>{{ t('settings.writing.organizeHint') }}</small>
+          </div>
+          <input
+            type="checkbox"
+            :checked="settingsStore.settings.aiAutoOrganize"
+            @change="apply({ aiAutoOrganize: ($event.target as HTMLInputElement).checked })"
+          />
+        </div>
+        <div class="settings-row">
+          <div class="settings-copy"><strong>{{ t('settings.writing.organizeTime') }}</strong></div>
+          <input
+            class="settings-input"
+            type="time"
+            :value="settingsStore.settings.aiAutoOrganizeTime"
+            :disabled="!settingsStore.settings.aiAutoOrganize"
+            @change="apply({ aiAutoOrganizeTime: ($event.target as HTMLInputElement).value })"
+          />
+        </div>
+        <div class="settings-row">
+          <div class="settings-copy">
+            <strong>{{ t('settings.writing.organizeNow') }}</strong>
+            <small>{{ t('settings.writing.organizeNeedsAi') }}</small>
+          </div>
+          <button type="button" class="organize-now" :disabled="organizing" @click="organizeNow()">
+            {{ organizing ? t('settings.writing.organizeBusy') : t('settings.writing.organizeNow') }}
+          </button>
+        </div>
+        <p v-if="organizeNote" class="settings-note" :class="organizeNote.ok ? '' : 'error'">
+          {{ organizeNote.text }}
+        </p>
       </div>
     </div>
 
@@ -242,5 +306,22 @@ function numberValue(event: Event): number {
 
 .settings-note.error {
   color: var(--state-danger-fg);
+}
+
+.organize-now {
+  padding: 6px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border-soft));
+  border-radius: 8px;
+  background: var(--accent);
+  color: white;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.organize-now:disabled {
+  cursor: wait;
+  opacity: 0.6;
 }
 </style>

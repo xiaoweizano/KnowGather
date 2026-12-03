@@ -56,6 +56,8 @@ const navigation: Array<{ id: NavigationKey; labelKey: string; icon: string }> =
   // Journal first: it is the daily surface; the library collects what is kept.
   { id: 'journal', labelKey: 'nav.journal', icon: 'journal' },
   { id: 'library', labelKey: 'nav.library', icon: 'library' },
+  { id: 'tasks', labelKey: 'nav.tasks', icon: 'checkSquare' },
+  { id: 'attachments', labelKey: 'nav.attachments', icon: 'attachment' },
   { id: 'assistant', labelKey: 'nav.assistant', icon: 'sparkles' },
   { id: 'trash', labelKey: 'nav.trash', icon: 'trash' },
   { id: 'settings', labelKey: 'nav.settings', icon: 'settings' },

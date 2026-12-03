@@ -196,6 +196,20 @@ export interface DocumentBlockList {
   blocks: DocumentBlockSummary[]
 }
 
+/** One checkbox item found across the library, for the tasks view. */
+export interface TaskItemHit {
+  kind: RecordKind
+  id: string
+  title: string
+  /** The owning `taskList` block's stable id, for scrolling to it when opened. */
+  blockId: string
+  /** Index path from the document root to the item node; a toggle re-walks it. */
+  path: number[]
+  text: string
+  checked: boolean
+  updatedAt: string
+}
+
 /** Minimal metadata the folder-sync merge needs for one record. */
 export interface SyncRecordMeta {
   version: number
@@ -234,6 +248,17 @@ export interface AttachmentReference {
   mimeType: string
   size: number
   url: `shizhi-attachment://${string}`
+}
+
+/** One stored attachment file, for the attachment library. */
+export interface AttachmentInventoryItem {
+  url: string
+  mimeType: string
+  /** Bytes on disk. */
+  size: number
+  modifiedAt: string
+  /** Records that reference this file; empty means the file is orphaned. */
+  usedBy: Array<{ kind: RecordKind; id: string; title: string }>
 }
 
 export const EMPTY_DOCUMENT: TiptapDocument = {

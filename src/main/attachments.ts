@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
 import type { AttachmentReference } from '../shared/document.js'
 
@@ -111,6 +111,46 @@ export class AttachmentStore {
     } catch {
       return []
     }
+  }
+
+  /** Stored files with size and mtime, for the attachment library. */
+  async listStored(): Promise<Array<{ url: string; mimeType: string; size: number; modifiedAt: string }>> {
+    const out: Array<{ url: string; mimeType: string; size: number; modifiedAt: string }> = []
+    for (const storedName of await this.listFiles()) {
+      try {
+        const details = await stat(join(this.baseDir, storedName))
+        out.push({
+          url: `shizhi-attachment://${storedName}`,
+          mimeType: mimeFromPath(storedName),
+          size: details.size,
+          modifiedAt: details.mtime.toISOString(),
+        })
+      } catch {
+        // Raced with a delete; the file is gone, so skip it.
+      }
+    }
+    return out
+  }
+
+  /**
+   * Deletes stored files by full url; returns how many went.
+   *
+   * Only url-shaped strings whose file lives in this store are considered, and
+   * a missing file counts as already removed rather than an error.
+   */
+  async deleteUrls(urls: readonly string[]): Promise<number> {
+    let removed = 0
+    for (const url of urls) {
+      const resolved = this.resolveUrl(url)
+      if (!resolved) continue
+      try {
+        await rm(resolved.path)
+        removed += 1
+      } catch {
+        // Already gone or not removable this time; not worth failing the sweep.
+      }
+    }
+    return removed
   }
 }
 

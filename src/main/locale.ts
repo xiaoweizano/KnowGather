@@ -44,6 +44,14 @@ interface MainMessages {
   errorInvalidAttachment: string
   errorAttachmentMissing: string
   dialogPrintDocument: string
+  organizeDocTitle: string
+  organizeHighlights: string
+  organizeTagSuggestions: string
+  organizeReview: string
+  organizeDoneTitle: string
+  organizeDoneBody: string
+  organizeFailedTitle: string
+  organizeIdleBody: string
 }
 
 const zh: MainMessages = {
@@ -83,6 +91,14 @@ const zh: MainMessages = {
   errorInvalidAttachment: '附件地址无效',
   errorAttachmentMissing: '附件文件不存在',
   dialogPrintDocument: '导出为 PDF',
+  organizeDocTitle: '自动整理',
+  organizeHighlights: '今日要点',
+  organizeTagSuggestions: '标签建议',
+  organizeReview: '值得回顾',
+  organizeDoneTitle: '整理完成',
+  organizeDoneBody: '已生成「{title}」',
+  organizeFailedTitle: '自动整理失败',
+  organizeIdleBody: '今天还没有新的记录可以整理。',
 }
 
 const en: MainMessages = {
@@ -122,6 +138,14 @@ const en: MainMessages = {
   errorInvalidAttachment: 'Invalid attachment URL',
   errorAttachmentMissing: 'Attachment file is missing',
   dialogPrintDocument: 'Export as PDF',
+  organizeDocTitle: 'Auto organize',
+  organizeHighlights: 'Highlights of today',
+  organizeTagSuggestions: 'Tag suggestions',
+  organizeReview: 'Worth revisiting',
+  organizeDoneTitle: 'Organized',
+  organizeDoneBody: 'Wrote "{title}"',
+  organizeFailedTitle: 'Auto organize failed',
+  organizeIdleBody: 'Nothing new today to organize.',
 }
 
 const dictionaries: Record<AppLocale, MainMessages> = { 'zh-CN': zh, 'en-US': en }

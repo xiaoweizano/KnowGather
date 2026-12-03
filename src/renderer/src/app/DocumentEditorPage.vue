@@ -9,6 +9,9 @@ import HomePage from '../components/HomePage.vue'
 import AssistantPage from '../components/AssistantPage.vue'
 import SettingsPage from '../components/SettingsPage.vue'
 import TrashPage from '../components/TrashPage.vue'
+import TasksPage from '../components/TasksPage.vue'
+import AttachmentsPage from '../components/AttachmentsPage.vue'
+import CommandPalette from '../components/CommandPalette.vue'
 import ColumnResizer from '../components/ColumnResizer.vue'
 import ImportDialog from '../components/ImportDialog.vue'
 import QuickCaptureDialog from '../components/QuickCaptureDialog.vue'
@@ -53,6 +56,7 @@ const importDialog = ref<{ showResult: (outcome: ImportOutcome) => void } | null
 const captureOpen = ref(false)
 const captureBusy = ref(false)
 const captureError = ref<string | null>(null)
+const paletteOpen = ref(false)
 let disposeCapture: (() => void) | null = null
 // The open editor instance, exposed by EditorPane. Folding shortcuts and the
 // export/PDF actions both need it.
@@ -101,10 +105,17 @@ let disposeDocumentsChanged: (() => void) | null = null
  */
 function handleAppShortcut(event: KeyboardEvent): void {
   if (event.isComposing || event.defaultPrevented) return
-  const target = event.target as Element | null
-  if (target?.closest('input, textarea, select, [contenteditable="true"], .shizhi-editor')) return
   const binding = normalizeBinding(bindingFromEvent(event))
   if (!binding) return
+  // The palette shortcut works everywhere, including while typing in the
+  // editor: Ctrl+P has no editor meaning, unlike Ctrl+K which inserts a link.
+  if (binding === normalizeBinding(shortcuts['command-palette'])) {
+    event.preventDefault()
+    paletteOpen.value = !paletteOpen.value
+    return
+  }
+  const target = event.target as Element | null
+  if (target?.closest('input, textarea, select, [contenteditable="true"], .shizhi-editor')) return
   const command = (Object.entries(shortcuts) as Array<[string, string]>)
     .find(([, value]) => normalizeBinding(value) === binding)?.[0]
   if (!command) return
@@ -226,6 +237,34 @@ async function handleOpenBlock(docId: string, blockId: string): Promise<void> {
     const selector = `[data-block-id="${CSS.escape(blockId)}"]`
     document.querySelector(selector)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
   }, 350)
+}
+
+/** Commands the palette hands over instead of running itself. */
+function handlePaletteAction(command: 'new-document' | 'quick-capture' | 'import' | 'organize'): void {
+  if (command === 'new-document') {
+    void documentStore.createDocument().then((created) => {
+      if (created) activeNavigation.value = 'library'
+    })
+    return
+  }
+  if (command === 'quick-capture') {
+    captureError.value = null
+    captureOpen.value = true
+    return
+  }
+  if (command === 'import') {
+    openImportDialog()
+    return
+  }
+  void api.ai.organizeNow().then((result) => {
+    if (result.status === 'written') {
+      showPageToast(t('palette.organizeDone', { title: result.title ?? '' }))
+      void documentStore.refreshLists()
+      return
+    }
+    if (result.status === 'idle') showPageToast(t('palette.organizeIdle'))
+    else showPageToast(result.message ?? t('palette.organizeFailed'))
+  }).catch(() => showPageToast(t('palette.organizeFailed')))
 }
 
 async function submitCapture(payload: {
@@ -481,6 +520,20 @@ onBeforeUnmount(() => {
       @notify="showPageToast"
     />
 
+    <TasksPage
+      v-else-if="activePage.page === 'tasks'"
+      class="page-pane"
+      @notify="showPageToast"
+      @open-block="handleOpenBlock"
+    />
+
+    <AttachmentsPage
+      v-else-if="activePage.page === 'attachments'"
+      class="page-pane"
+      @notify="showPageToast"
+      @open-record="handleOpenRecord"
+    />
+
     <section v-else class="app-loading app-unimplemented">
       <AppIcon name="info" :size="25" />
       <strong>{{ t('library.pageUnavailable') }}</strong>
@@ -506,6 +559,16 @@ onBeforeUnmount(() => {
       :error="captureError"
       @submit="submitCapture"
       @close="captureOpen = false; captureError = null"
+    />
+
+    <CommandPalette
+      :open="paletteOpen"
+      @close="paletteOpen = false"
+      @navigate="handleNavigation"
+      @open-record="handleOpenRecord"
+      @open-day="handleOpenJournalDay"
+      @notify="showPageToast"
+      @action="handlePaletteAction"
     />
 
     <Transition name="toast">

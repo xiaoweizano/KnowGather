@@ -542,18 +542,14 @@ const linkAnchor = computed(() => (
 </template>
 
 <style scoped>
-/* The bar is a row of boxed groups, the way Yuque lays it out: no width-based
-   folding, so every common action keeps its own always-visible slot.
-   It scrolls horizontally, so every dropdown renders in ToolbarPopover's fixed
-   layer instead of nesting here — a descendant panel would be clipped.
-   The z-index sits above the editor's floating layers (selection bubble 85,
-   slash menu 90, colour panel 95): those hover next to the caret, and when the
-   caret was near the top of the page they covered the bar and swallowed its
-   clicks — the "+" menu looked fine but could not be pressed. */
-.editor-toolbar { position: relative; z-index: 100; display: flex; width: 100%; height: var(--toolbar-height); flex: 0 0 auto; align-items: center; gap: 6px; padding: 0 10px; border-bottom: 1px solid var(--divider-soft); background: var(--panel-strong); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
-.editor-toolbar::-webkit-scrollbar { display: none; }
-.toolbar-group { display: flex; flex: 0 0 auto; align-items: center; gap: 2px; padding: 3px 4px; border: 1px solid var(--border-soft); border-radius: 10px; background: var(--panel-strong); }
-.toolbar-group-wide { gap: 3px; }
+/* Keep the toolbar compact and visually quiet: controls sit on one neutral
+   surface, with subtle separators instead of a row of outlined mini-cards.
+   Popovers stay in their fixed layer so they are never clipped by the bar. */
+.editor-toolbar { position: relative; z-index: 100; display: flex; width: 100%; height: var(--toolbar-height); flex: 0 0 auto; align-items: center; gap: 5px; padding: 0 14px; border-bottom: 1px solid var(--divider-soft); background: var(--panel-strong); overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; scrollbar-color: var(--border-soft) transparent; }
+.editor-toolbar::-webkit-scrollbar { height: 3px; }
+.editor-toolbar::-webkit-scrollbar-thumb { border-radius: 3px; background: var(--border-soft); }
+.toolbar-group { position: relative; display: flex; flex: 0 0 auto; align-items: center; gap: 2px; padding: 2px 6px 2px 2px; border: 0; border-right: 1px solid var(--divider-soft); border-radius: 0; background: transparent; }
+.toolbar-group-wide { gap: 3px; padding-left: 4px; }
 .toolbar-spacer { min-width: 4px; flex: 1; }
 
 .block-label, .size-label, .line-height-label, .toolbar-button { display: inline-flex; height: 32px; align-items: center; justify-content: center; border: 0; border-radius: 7px; background: transparent; color: var(--text-secondary); cursor: pointer; }
@@ -565,7 +561,7 @@ const linkAnchor = computed(() => (
 .line-height-value { min-width: 22px; color: var(--text-primary); font-variant-numeric: tabular-nums; text-align: center; }
 .toolbar-button { width: 30px; flex: 0 0 30px; }
 .insert-button { width: 32px; }
-.insert-mark { display: grid; width: 22px; height: 22px; place-items: center; border-radius: 50%; background: var(--state-success-fg); color: #fff; }
+.insert-mark { display: grid; width: 22px; height: 22px; place-items: center; border-radius: 50%; background: var(--accent); color: #fff; }
 .block-label:hover, .block-label.active, .size-label:hover, .size-label.active, .toolbar-button:hover:not(:disabled), .toolbar-button.active { background: var(--panel-muted); color: var(--accent-strong); }
 .toolbar-button.active, .split-caret.active { background: var(--accent-soft); color: var(--accent-strong); }
 .toolbar-button:disabled, .more-menu button:disabled { color: var(--text-tertiary); cursor: default; opacity: 0.55; }
@@ -602,7 +598,7 @@ const linkAnchor = computed(() => (
    the far left, so it is the only safe thing to drop when space runs out. */
 @media (max-width: 1200px) {
   .editor-toolbar { gap: 5px; padding: 0 8px; }
-  .toolbar-group { gap: 1px; padding: 3px; }
+  .toolbar-group { gap: 1px; padding: 2px 4px 2px 1px; }
   .toolbar-button { width: 28px; flex-basis: 28px; }
   .block-label { padding: 0 5px; }
   .size-label { min-width: 46px; }
@@ -614,7 +610,7 @@ const linkAnchor = computed(() => (
 
 @media (max-width: 1000px) {
   .editor-toolbar { gap: 4px; padding: 0 6px; }
-  .toolbar-group { gap: 1px; padding: 2px; }
+  .toolbar-group { gap: 1px; padding: 2px 3px 2px 1px; }
   .toolbar-button { width: 27px; flex-basis: 27px; }
   .block-label { max-width: 70px; padding: 0 4px; }
   .size-label { min-width: 42px; padding: 0 3px; }

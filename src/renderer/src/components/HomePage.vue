@@ -32,6 +32,7 @@ const roomWeather = ref<'sunny' | 'rainy' | 'starry'>('sunny')
 const roomShelfOpen = ref(false)
 const companionResting = ref(false)
 const autonomousActivity = ref<'idle' | 'reading' | 'watering' | 'stargazing'>('idle')
+let lastAutonomousActivity: Exclude<typeof autonomousActivity.value, 'idle'> | undefined
 const companionInteraction = ref<'idle' | 'pet' | 'focus' | 'rest' | 'encourage' | 'celebrate'>('idle')
 const companionMemory = ref<{ action: Exclude<typeof companionInteraction.value, 'idle'>; at: number } | null>(null)
 const ambientMood = ref<'awake' | 'curious' | 'thinking' | 'sleepy' | 'welcome' | 'welcomeLong' | 'celebrate' | 'steady'>('awake')
@@ -120,12 +121,20 @@ const companionMemoryHint = computed(() => {
   return t('home.mascot.memoryHint', { action: actionLabel })
 })
 
+const autonomousMessage = computed(() => {
+  if (autonomousActivity.value === 'reading') return t('home.mascot.autonomousReading')
+  if (autonomousActivity.value === 'watering') return t('home.mascot.autonomousWatering')
+  if (autonomousActivity.value === 'stargazing') return t('home.mascot.autonomousStargazing')
+  return ''
+})
+
 const mascotMessage = computed(() => {
   if (companionInteraction.value === 'celebrate') return t('home.mascot.responseCelebrate')
   if (companionInteraction.value === 'encourage') return t('home.mascot.responseEncourage')
   if (companionInteraction.value === 'pet') return t('home.mascot.responsePet')
   if (companionInteraction.value === 'focus') return t('home.mascot.responseFocus')
   if (companionInteraction.value === 'rest') return t('home.mascot.responseRest')
+  if (autonomousMessage.value) return autonomousMessage.value
   if (ambientMessage.value) return ambientMessage.value
   return todayCount.value > 0
     ? t('home.mascot.todayOne', { count: todayCount.value })
@@ -183,17 +192,20 @@ function scheduleAmbientBeat(): void {
       ambientMood.value = 'sleepy'
     } else if (idleFor >= 60 * 1000 && !ui.focusMode) {
       // Quiet, occasional room activity; never competes with an active writing session.
-      const activity = dayPhase.value === 'night' || roomWeather.value === 'starry'
-        ? 'stargazing'
+      const candidates: Array<Exclude<typeof autonomousActivity.value, 'idle'>> = dayPhase.value === 'night' || roomWeather.value === 'starry'
+        ? ['stargazing', 'reading']
         : roomWeather.value === 'rainy'
-          ? 'reading'
-          : ui.companionLevel >= 2 && Math.random() > 0.55 ? 'watering' : 'reading'
+          ? ['reading', 'stargazing']
+          : ui.companionLevel >= 2 ? ['reading', 'watering', 'stargazing'] : ['reading', 'stargazing']
+      const alternatives = candidates.filter((candidate) => candidate !== lastAutonomousActivity)
+      const activity = alternatives[Math.floor(Math.random() * alternatives.length)] ?? candidates[0]
+      lastAutonomousActivity = activity
       autonomousActivity.value = activity
-      ambientMood.value = 'curious'
+      ambientMood.value = activity === 'watering' ? 'celebrate' : activity === 'reading' ? 'thinking' : 'curious'
       if (ambientResetTimer) clearTimeout(ambientResetTimer)
       ambientResetTimer = setTimeout(() => {
         if (autonomousActivity.value === activity) autonomousActivity.value = 'idle'
-        if (ambientMood.value === 'curious') ambientMood.value = 'awake'
+        if (['curious', 'thinking', 'celebrate'].includes(ambientMood.value)) ambientMood.value = 'awake'
         ambientResetTimer = undefined
       }, 9000)
     } else {

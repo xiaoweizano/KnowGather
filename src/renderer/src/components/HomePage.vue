@@ -842,6 +842,9 @@ function journalDate(value: string): string {
 .home-companion-art.pose-stargazing .home-companion-avatar {
   transform: translate(18px, -9px) scale(0.94);
 }
+.home-companion-art.pose-drawing .home-companion-avatar {
+  transform: translate(-16px, -3px) scale(0.94) rotate(-2deg);
+}
 .home-companion-art.pose-watering .home-companion-avatar::after {
   position: absolute; top: 12px; left: 7px; color: #7ba88b;
   content: '✿'; font-size: 12px; animation: companion-focus-spark 2.8s ease-in-out infinite;

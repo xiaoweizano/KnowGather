@@ -136,6 +136,7 @@ describe('focus, theme and companion preferences', () => {
     expect(home).toContain("autonomousActivity.value === 'drawing'")
     expect(home).toContain("candidates.push('drawing')")
     expect(home).toContain('class="room-sketchpad"')
+    expect(home).toContain('.home-companion-art.pose-drawing .home-companion-avatar')
     expect(home).toContain('class="room-constellation"')
     expect(home).toContain('ui.companionLevel >= 5')
     expect(home).toContain("'is-reading': autonomousActivity === 'reading'")

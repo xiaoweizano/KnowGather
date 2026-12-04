@@ -128,6 +128,18 @@ describe('focus, theme and companion preferences', () => {
     expect(home).toContain('.home-companion-art.scene-night .room-window')
   })
 
+  it('moves the companion to the active room activity and respects reduced motion', async () => {
+    const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
+    expect(home).toContain('pose-${companionPose}')
+    expect(home).toContain("if (roomShelfOpen.value) return 'reading'")
+    expect(home).toContain("if (companionInteraction.value === 'focus') return 'focusing'")
+    expect(home).toContain("return 'resting'")
+    expect(home).toContain('.home-companion-art.pose-reading .home-companion-avatar')
+    expect(home).toContain('.home-companion-art.pose-focusing .home-companion-avatar')
+    expect(home).toContain('.home-companion-art.pose-resting .home-companion-avatar')
+    expect(home).toContain('@media (prefers-reduced-motion: reduce)')
+  })
+
   it('provides accessible interactive room controls and level-based decor', async () => {
     const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
     for (const control of ['room-window-hotspot', 'room-shelf-hotspot', 'room-bed-hotspot', 'room-desk-hotspot']) {

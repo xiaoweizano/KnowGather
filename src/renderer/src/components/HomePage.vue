@@ -154,6 +154,14 @@ const mascotMood = computed<'idle' | 'happy' | 'curious' | 'thinking' | 'sleepy'
   return todayCount.value > 0 ? 'happy' : 'curious'
 })
 
+// The companion moves to the room feature currently being used.
+const companionPose = computed<'idle' | 'reading' | 'focusing' | 'resting'>(() => {
+  if (companionResting.value || companionInteraction.value === 'rest') return 'resting'
+  if (roomShelfOpen.value) return 'reading'
+  if (companionInteraction.value === 'focus') return 'focusing'
+  return 'idle'
+})
+
 function clearAmbientTimers(): void {
   if (ambientTimer) clearTimeout(ambientTimer)
   if (ambientResetTimer) clearTimeout(ambientResetTimer)
@@ -361,7 +369,7 @@ function journalDate(value: string): string {
       </div>
       <div v-if="ui.companionVisible" class="home-companion">
         <div class="home-companion-scene">
-          <div class="home-companion-art" :class="[`stage-${Math.min(4, ui.companionLevel >= 5 ? 4 : ui.companionLevel >= 3 ? 3 : ui.companionLevel >= 2 ? 2 : 1)}`, `scene-${dayPhase}`, `weather-${roomWeather}`]">
+          <div class="home-companion-art" :class="[`stage-${Math.min(4, ui.companionLevel >= 5 ? 4 : ui.companionLevel >= 3 ? 3 : ui.companionLevel >= 2 ? 2 : 1)}`, `scene-${dayPhase}`, `weather-${roomWeather}`, `pose-${companionPose}`]">
             <span class="home-companion-room" aria-hidden="true">
               <span class="room-window"><span>{{ roomWeather === 'rainy' ? '☂' : roomWeather === 'starry' ? '✦' : dayPhase === 'night' ? '☾' : '☀' }}</span></span>
               <span class="room-shelf"><i /><i /><i /></span>
@@ -841,6 +849,38 @@ function journalDate(value: string): string {
   z-index: 1;
   width: 108px;
   height: 108px;
+}
+
+/* Smoothly move the companion between the room's activity spots. */
+.home-companion-avatar {
+  transition: transform 720ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: 50% 80%;
+}
+.home-companion-art.pose-reading .home-companion-avatar {
+  transform: translate(30px, -7px) scale(0.91);
+}
+.home-companion-art.pose-focusing .home-companion-avatar {
+  transform: translate(-28px, 7px) scale(0.94);
+}
+.home-companion-art.pose-resting .home-companion-avatar {
+  transform: translate(25px, 9px) scale(0.82) rotate(-5deg);
+}
+.home-companion-art.pose-reading .home-companion-avatar::after {
+  position: absolute;
+  right: 7px;
+  bottom: 15px;
+  color: var(--accent-strong);
+  content: '📖';
+  font-size: 15px;
+  animation: companion-page-turn 1.8s ease-in-out infinite;
+}
+@keyframes companion-page-turn {
+  0%, 100% { transform: rotate(-8deg) translateY(0); }
+  50% { transform: rotate(8deg) translateY(-3px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-companion-avatar { transition: none; }
+  .home-companion-art.pose-reading .home-companion-avatar::after { animation: none; }
 }
 
 .home-companion-accessory { position: absolute; z-index: 4; pointer-events: none; filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--text-primary) 18%, transparent)); line-height: 1; }

@@ -128,6 +128,19 @@ describe('focus, theme and companion preferences', () => {
     expect(home).toContain('.home-companion-art.scene-night .room-window')
   })
 
+  it('lets the companion choose quiet room activities when the user is idle', async () => {
+    const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
+    expect(home).toContain("const autonomousActivity = ref<'idle' | 'reading' | 'watering' | 'stargazing'>('idle')")
+    expect(home).toContain('idleFor >= 60 * 1000 && !ui.focusMode')
+    expect(home).toContain("? 'stargazing'")
+    expect(home).toContain("? 'reading'")
+    expect(home).toContain("? 'watering'")
+    expect(home).toContain('}, 9000)')
+    expect(home).toContain("autonomousActivity.value = 'idle'")
+    expect(home).toContain('.home-companion-art.pose-watering')
+    expect(home).toContain('.home-companion-art.pose-stargazing')
+  })
+
   it('adds lightweight reading, focus, rest and weather ambience', async () => {
     const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
     expect(home).toContain('companion-page-turn')

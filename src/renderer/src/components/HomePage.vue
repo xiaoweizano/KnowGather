@@ -31,6 +31,7 @@ const companionPanelOpen = ref(false)
 const roomWeather = ref<'sunny' | 'rainy' | 'starry'>('sunny')
 const roomShelfOpen = ref(false)
 const companionResting = ref(false)
+const autonomousActivity = ref<'idle' | 'reading' | 'watering' | 'stargazing'>('idle')
 const companionInteraction = ref<'idle' | 'pet' | 'focus' | 'rest' | 'encourage' | 'celebrate'>('idle')
 const companionMemory = ref<{ action: Exclude<typeof companionInteraction.value, 'idle'>; at: number } | null>(null)
 const ambientMood = ref<'awake' | 'curious' | 'thinking' | 'sleepy' | 'welcome' | 'welcomeLong' | 'celebrate' | 'steady'>('awake')
@@ -155,10 +156,11 @@ const mascotMood = computed<'idle' | 'happy' | 'curious' | 'thinking' | 'sleepy'
 })
 
 // The companion moves to the room feature currently being used.
-const companionPose = computed<'idle' | 'reading' | 'focusing' | 'resting'>(() => {
+const companionPose = computed<'idle' | 'reading' | 'focusing' | 'resting' | 'watering' | 'stargazing'>(() => {
   if (companionResting.value || companionInteraction.value === 'rest') return 'resting'
   if (roomShelfOpen.value) return 'reading'
   if (companionInteraction.value === 'focus') return 'focusing'
+  if (autonomousActivity.value !== 'idle') return autonomousActivity.value
   return 'idle'
 })
 
@@ -175,8 +177,25 @@ function scheduleAmbientBeat(): void {
   const delay = 24000 + Math.round(Math.random() * 16000)
   ambientTimer = setTimeout(() => {
     if (companionMemory.value) return
-    if (Date.now() - idleSince >= 8 * 60 * 1000) {
+    const idleFor = Date.now() - idleSince
+    if (idleFor >= 8 * 60 * 1000) {
+      autonomousActivity.value = 'idle'
       ambientMood.value = 'sleepy'
+    } else if (idleFor >= 60 * 1000 && !ui.focusMode) {
+      // Quiet, occasional room activity; never competes with an active writing session.
+      const activity = dayPhase.value === 'night' || roomWeather.value === 'starry'
+        ? 'stargazing'
+        : roomWeather.value === 'rainy'
+          ? 'reading'
+          : ui.companionLevel >= 2 && Math.random() > 0.55 ? 'watering' : 'reading'
+      autonomousActivity.value = activity
+      ambientMood.value = 'curious'
+      if (ambientResetTimer) clearTimeout(ambientResetTimer)
+      ambientResetTimer = setTimeout(() => {
+        if (autonomousActivity.value === activity) autonomousActivity.value = 'idle'
+        if (ambientMood.value === 'curious') ambientMood.value = 'awake'
+        ambientResetTimer = undefined
+      }, 9000)
     } else {
       ambientMood.value = Math.random() > 0.5 ? 'curious' : 'thinking'
       if (ambientResetTimer) clearTimeout(ambientResetTimer)
@@ -210,6 +229,7 @@ function markCompanionActivity(): void {
   const wasAway = now - lastActivityAt >= 2 * 60 * 1000
   lastActivityAt = now
   idleSince = now
+  autonomousActivity.value = 'idle'
   if (!companionMemory.value && !['welcome', 'welcomeLong'].includes(ambientMood.value)) ambientMood.value = 'awake'
   if (ambientResetTimer) clearTimeout(ambientResetTimer)
   if (wasAway) scheduleActiveNudge()
@@ -219,6 +239,7 @@ function markCompanionActivity(): void {
 function handleVisibilityChange(): void {
   if (document.hidden) {
     hiddenAt = Date.now()
+    autonomousActivity.value = 'idle'
     clearAmbientTimers()
     if (activeNudgeTimer) clearTimeout(activeNudgeTimer)
     activeNudgeTimer = undefined
@@ -291,6 +312,7 @@ function toggleCompanionPanel(): void {
     markCompanionActivity()
     scheduleActiveNudge()
   } else {
+    autonomousActivity.value = 'idle'
     clearAmbientTimers()
     if (activeNudgeTimer) clearTimeout(activeNudgeTimer)
     activeNudgeTimer = undefined
@@ -798,6 +820,20 @@ function journalDate(value: string): string {
 .home-companion-art.pose-resting .home-companion-avatar {
   animation: companion-soft-breath 3.8s ease-in-out infinite;
 }
+.home-companion-art.pose-watering .home-companion-avatar {
+  transform: translate(-24px, -2px) scale(0.92) rotate(3deg);
+}
+.home-companion-art.pose-stargazing .home-companion-avatar {
+  transform: translate(18px, -9px) scale(0.94);
+}
+.home-companion-art.pose-watering .home-companion-avatar::after {
+  position: absolute; top: 12px; left: 7px; color: #7ba88b;
+  content: '✿'; font-size: 12px; animation: companion-focus-spark 2.8s ease-in-out infinite;
+}
+.home-companion-art.pose-stargazing .home-companion-avatar::after {
+  position: absolute; top: 8px; right: 8px; color: #e5ca82;
+  content: '✦'; font-size: 13px; animation: companion-focus-spark 2.8s ease-in-out infinite;
+}
 .home-companion-art.pose-focusing .home-companion-avatar::after {
   position: absolute;
   top: 13px;
@@ -964,6 +1000,8 @@ function journalDate(value: string): string {
   .home-companion-avatar { transition: none; }
   .home-companion-art.pose-reading .home-companion-avatar::after,
   .home-companion-art.pose-focusing .home-companion-avatar::after,
+  .home-companion-art.pose-watering .home-companion-avatar::after,
+  .home-companion-art.pose-stargazing .home-companion-avatar::after,
   .home-companion-art.pose-resting .home-companion-avatar::after,
   .home-companion-art.weather-rainy .home-companion-room::before,
   .home-companion-art.weather-starry .home-companion-room::before {

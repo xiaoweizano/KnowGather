@@ -792,10 +792,10 @@ function journalDate(value: string): string {
 .home-companion-art.pose-reading .shizhi-mascot {
   filter: drop-shadow(0 3px 5px color-mix(in srgb, var(--accent) 15%, transparent));
 }
-.home-companion-art.pose-focusing .shizhi-mascot {
+.home-companion-art.pose-focusing .home-companion-avatar {
   animation: companion-focus-glance 5.2s ease-in-out infinite;
 }
-.home-companion-art.pose-resting .shizhi-mascot {
+.home-companion-art.pose-resting .home-companion-avatar {
   animation: companion-soft-breath 3.8s ease-in-out infinite;
 }
 .home-companion-art.pose-focusing .home-companion-avatar::after {
@@ -969,8 +969,8 @@ function journalDate(value: string): string {
   .home-companion-art.weather-starry .home-companion-room::before {
     animation: none;
   }
-  .home-companion-art.pose-focusing .shizhi-mascot,
-  .home-companion-art.pose-resting .shizhi-mascot {
+  .home-companion-art.pose-focusing .home-companion-avatar,
+  .home-companion-art.pose-resting .home-companion-avatar {
     animation: none;
   }
 }

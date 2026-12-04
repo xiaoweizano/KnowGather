@@ -128,6 +128,17 @@ describe('focus, theme and companion preferences', () => {
     expect(home).toContain('.home-companion-art.scene-night .room-window')
   })
 
+  it('shows small room events for autonomous companion activities', async () => {
+    const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
+    expect(home).toContain("'is-stargazing': autonomousActivity === 'stargazing'")
+    expect(home).toContain('class="room-shooting-star"')
+    expect(home).toContain("'is-watered': autonomousActivity === 'watering'")
+    expect(home).toContain("'is-reading': autonomousActivity === 'reading'")
+    expect(home).toContain('@keyframes room-plant-bloom')
+    expect(home).toContain('@keyframes room-shooting-star')
+    expect(home).toContain('.room-window.is-stargazing .room-shooting-star')
+  })
+
   it('lets the companion choose quiet room activities when the user is idle', async () => {
     const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
     expect(home).toContain("const autonomousActivity = ref<'idle' | 'reading' | 'watering' | 'stargazing'>('idle')")

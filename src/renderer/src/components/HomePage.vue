@@ -405,9 +405,9 @@ function journalDate(value: string): string {
         <div class="home-companion-scene">
           <div class="home-companion-art" :class="[`stage-${Math.min(4, ui.companionLevel >= 5 ? 4 : ui.companionLevel >= 3 ? 3 : ui.companionLevel >= 2 ? 2 : 1)}`, `scene-${dayPhase}`, `weather-${roomWeather}`, `pose-${companionPose}`]">
             <span class="home-companion-room" aria-hidden="true">
-              <span class="room-window"><span>{{ roomWeather === 'rainy' ? '☂' : roomWeather === 'starry' ? '✦' : dayPhase === 'night' ? '☾' : '☀' }}</span></span>
-              <span class="room-shelf"><i /><i /><i /></span>
-              <span class="room-plant">✿</span>
+              <span class="room-window" :class="{ 'is-stargazing': autonomousActivity === 'stargazing' }"><span>{{ roomWeather === 'rainy' ? '☂' : roomWeather === 'starry' ? '✦' : dayPhase === 'night' ? '☾' : '☀' }}</span><i v-if="autonomousActivity === 'stargazing'" class="room-shooting-star" /></span>
+              <span class="room-shelf" :class="{ 'is-reading': autonomousActivity === 'reading' }"><i /><i /><i /></span>
+              <span class="room-plant" :class="{ 'is-watered': autonomousActivity === 'watering' }">✿</span>
               <span v-if="dayPhase === 'night' || dayPhase === 'middayRest' || companionResting" class="room-bed"><i /></span>
               <span v-else class="room-desk"><i /></span>
               <span v-if="ui.companionLevel >= 2" class="room-wall-lamp" aria-hidden="true">✧</span>
@@ -904,7 +904,12 @@ function journalDate(value: string): string {
 }
 .room-shelf i { width: 5px; height: 9px; border-radius: 2px 2px 0 0; background: color-mix(in srgb, var(--accent) 38%, #d7c9ef); }
 .room-shelf i:nth-child(2) { height: 7px; background: color-mix(in srgb, #d4a56a 48%, var(--accent-faint)); }
-.room-plant { position: absolute; right: 9px; bottom: 12px; color: #79a98c; font-size: 16px; text-shadow: 0 2px 4px #79a98c33; }
+.room-plant { position: absolute; right: 9px; bottom: 12px; color: #79a98c; font-size: 16px; text-shadow: 0 2px 4px #79a98c33; transform-origin: bottom center; }
+.room-plant.is-watered { animation: room-plant-bloom 1.4s ease-in-out 2; }
+.room-shelf.is-reading i:first-child { animation: companion-page-turn 1.1s ease-in-out 2; transform-origin: bottom center; }
+.room-window.is-stargazing .room-shooting-star { position: absolute; z-index: 2; top: 8px; left: 5px; width: 12px; height: 2px; border-radius: 2px; background: #e9c878; box-shadow: 0 0 5px #e9c878; transform: rotate(-35deg); animation: room-shooting-star 1.2s ease-out 1 both; }
+@keyframes room-plant-bloom { 0%, 100% { transform: scale(1) rotate(0); } 45% { transform: scale(1.22) rotate(-9deg); } 70% { transform: scale(1.12) rotate(7deg); } }
+@keyframes room-shooting-star { 0% { opacity: 0; transform: translate(-3px, 4px) rotate(-35deg); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(15px, -12px) rotate(-35deg); } }
 .room-desk {
   position: absolute;
   bottom: 13px;
@@ -1010,6 +1015,9 @@ function journalDate(value: string): string {
 }
 @media (prefers-reduced-motion: reduce) {
   .home-companion-avatar { transition: none; }
+  .room-plant.is-watered,
+  .room-shelf.is-reading i:first-child,
+  .room-window.is-stargazing .room-shooting-star,
   .home-companion-art.pose-reading .home-companion-avatar::after,
   .home-companion-art.pose-focusing .home-companion-avatar::after,
   .home-companion-art.pose-watering .home-companion-avatar::after,

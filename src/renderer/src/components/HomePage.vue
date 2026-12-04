@@ -96,6 +96,9 @@ const isEmpty = computed(() =>
 
 const journalDays = computed(() => journalDaysSet(documentStore.journals))
 
+const plantGrowthStage = computed(() => Math.min(3, Math.floor(ui.companionPlantCare / 3)))
+const shelfCollectionStage = computed(() => Math.min(3, Math.floor(ui.companionReadingCount / 4)))
+
 const companionStage = computed(() => ui.companionLevel >= 5
   ? t('home.mascot.stage4')
   : ui.companionLevel >= 3
@@ -203,6 +206,9 @@ function scheduleAmbientBeat(): void {
       const alternatives = candidates.filter((candidate) => candidate !== lastAutonomousActivity)
       const activity = alternatives[Math.floor(Math.random() * alternatives.length)] ?? candidates[0]
       lastAutonomousActivity = activity
+      if (activity === 'watering' || activity === 'reading' || activity === 'stargazing') {
+        ui.recordCompanionRoomActivity(activity)
+      }
       autonomousActivity.value = activity
       ambientMood.value = activity === 'watering' ? 'celebrate' : activity === 'reading' || activity === 'drawing' ? 'thinking' : 'curious'
       if (ambientResetTimer) clearTimeout(ambientResetTimer)
@@ -409,8 +415,8 @@ function journalDate(value: string): string {
           <div class="home-companion-art" :class="[`stage-${Math.min(4, ui.companionLevel >= 5 ? 4 : ui.companionLevel >= 3 ? 3 : ui.companionLevel >= 2 ? 2 : 1)}`, `scene-${dayPhase}`, `weather-${roomWeather}`, `pose-${companionPose}`]">
             <span class="home-companion-room" aria-hidden="true">
               <span class="room-window" :class="{ 'is-stargazing': autonomousActivity === 'stargazing' }"><span>{{ roomWeather === 'rainy' ? '☂' : roomWeather === 'starry' ? '✦' : dayPhase === 'night' ? '☾' : '☀' }}</span><i v-if="autonomousActivity === 'stargazing'" class="room-shooting-star" /><i v-if="autonomousActivity === 'stargazing' && ui.companionLevel >= 5" class="room-constellation" /></span>
-              <span class="room-shelf" :class="{ 'is-reading': autonomousActivity === 'reading' }"><i /><i /><i /></span>
-              <span class="room-plant" :class="{ 'is-watered': autonomousActivity === 'watering' }">✿</span>
+              <span class="room-shelf" :class="[`collection-stage-${shelfCollectionStage}`, { 'is-reading': autonomousActivity === 'reading' }]"><i /><i /><i /></span>
+              <span class="room-plant" :class="[`garden-stage-${plantGrowthStage}`, { 'is-watered': autonomousActivity === 'watering' }]">✿</span>
               <span v-if="dayPhase === 'night' || dayPhase === 'middayRest' || companionResting" class="room-bed"><i /></span>
               <span v-else class="room-desk"><i /></span>
               <span v-if="autonomousActivity === 'drawing' && ui.companionLevel >= 3" class="room-sketchpad" aria-hidden="true"><i /></span>
@@ -441,6 +447,9 @@ function journalDate(value: string): string {
             <div v-if="roomShelfOpen" class="room-collection" role="status">
               <strong>{{ t('home.mascot.room.collectionTitle') }}</strong>
               <span>{{ t('home.mascot.room.collectionBody', { level: ui.companionLevel, xp: ui.companionExperience }) }}</span>
+              <small>{{ t('home.mascot.room.plantMemory', { count: ui.companionPlantCare }) }}</small>
+              <small>{{ t('home.mascot.room.readingMemory', { count: ui.companionReadingCount }) }}</small>
+              <small>{{ t('home.mascot.room.stargazingMemory', { count: ui.companionStargazingCount }) }}</small>
               <small>{{ t('home.mascot.room.collectionUnlocks') }}</small>
             </div>
           </div>
@@ -912,6 +921,12 @@ function journalDate(value: string): string {
 .room-shelf i { width: 5px; height: 9px; border-radius: 2px 2px 0 0; background: color-mix(in srgb, var(--accent) 38%, #d7c9ef); }
 .room-shelf i:nth-child(2) { height: 7px; background: color-mix(in srgb, #d4a56a 48%, var(--accent-faint)); }
 .room-plant { position: absolute; right: 9px; bottom: 12px; color: #79a98c; font-size: 16px; text-shadow: 0 2px 4px #79a98c33; transform-origin: bottom center; }
+.room-plant.garden-stage-1 { font-size: 18px; filter: saturate(1.08); }
+.room-plant.garden-stage-2 { font-size: 20px; filter: saturate(1.2) drop-shadow(0 0 2px #9ccfa4); }
+.room-plant.garden-stage-3 { font-size: 22px; filter: saturate(1.35) drop-shadow(0 0 4px #9ccfa4); }
+.room-shelf.collection-stage-1 i:first-child { background: color-mix(in srgb, #d8a36e 70%, var(--panel-strong)); }
+.room-shelf.collection-stage-2 i:nth-child(-n+2) { background: color-mix(in srgb, #d8a36e 70%, var(--panel-strong)); }
+.room-shelf.collection-stage-3 i { background: color-mix(in srgb, #d8a36e 70%, var(--panel-strong)); }
 .room-plant.is-watered { animation: room-plant-bloom 1.4s ease-in-out 2; }
 .room-shelf.is-reading i:first-child { animation: companion-page-turn 1.1s ease-in-out 2; transform-origin: bottom center; }
 .room-window.is-stargazing .room-shooting-star { position: absolute; z-index: 2; top: 8px; left: 5px; width: 12px; height: 2px; border-radius: 2px; background: #e9c878; box-shadow: 0 0 5px #e9c878; transform: rotate(-35deg); animation: room-shooting-star 1.2s ease-out 1 both; }

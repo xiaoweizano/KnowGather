@@ -44,6 +44,31 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('companion room memories', () => {
+  it('persists plant care, reading and stargazing memories independently', () => {
+    const ui = useUiStore()
+    ui.recordCompanionRoomActivity('watering')
+    ui.recordCompanionRoomActivity('reading')
+    ui.recordCompanionRoomActivity('reading')
+    ui.recordCompanionRoomActivity('stargazing')
+    expect(ui.companionPlantCare).toBe(1)
+    expect(ui.companionReadingCount).toBe(2)
+    expect(ui.companionStargazingCount).toBe(1)
+    expect(storage.getItem('shizhi.room.plant-care')).toBe('1')
+    expect(storage.getItem('shizhi.room.reading-count')).toBe('2')
+    expect(storage.getItem('shizhi.room.stargazing-count')).toBe('1')
+  })
+
+  it('restores room memories after recreating the UI store', () => {
+    const first = useUiStore()
+    first.recordCompanionRoomActivity('watering')
+    first.recordCompanionRoomActivity('watering')
+    setActivePinia(createPinia())
+    const restored = useUiStore()
+    expect(restored.companionPlantCare).toBe(2)
+  })
+})
+
 describe('focus, theme and companion preferences', () => {
   it('applies focus mode through the shell class contract', () => {
     const ui = useUiStore()

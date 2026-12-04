@@ -76,6 +76,9 @@ export const useUiStore = defineStore('ui', () => {
   const companionAccessory = ref<CompanionAccessory>(readCompanionAccessory())
   const customCompanionUrl = ref(readStorage('shizhi.companion-url') ?? '')
   const companionExperience = ref(readNumber('shizhi.companion-xp', 0, 0, 10_000_000))
+  const companionPlantCare = ref(readNumber('shizhi.room.plant-care', 0, 0, 9999))
+  const companionReadingCount = ref(readNumber('shizhi.room.reading-count', 0, 0, 9999))
+  const companionStargazingCount = ref(readNumber('shizhi.room.stargazing-count', 0, 0, 9999))
   const companionLevel = computed(() => Math.floor(companionExperience.value / 100) + 1)
   const companionExperienceProgress = computed(() => companionExperience.value % 100)
   const companionExperienceRemaining = computed(() => 100 - companionExperienceProgress.value)
@@ -218,6 +221,17 @@ export const useUiStore = defineStore('ui', () => {
     writeStorage('shizhi.companion-daily-xp', String(companionDailyExperience.value))
     writeStorage('shizhi.companion-last-reward', String(now))
     return earned
+  }
+
+  function recordCompanionRoomActivity(activity: 'watering' | 'reading' | 'stargazing'): void {
+    const counters = {
+      watering: { state: companionPlantCare, key: 'shizhi.room.plant-care' },
+      reading: { state: companionReadingCount, key: 'shizhi.room.reading-count' },
+      stargazing: { state: companionStargazingCount, key: 'shizhi.room.stargazing-count' },
+    } as const
+    const counter = counters[activity]
+    counter.state.value = Math.min(9999, counter.state.value + 1)
+    writeStorage(counter.key, String(counter.state.value))
   }
 
   function clearCustomCompanion(): void {
@@ -377,6 +391,9 @@ export const useUiStore = defineStore('ui', () => {
     companionAccessory,
     customCompanionUrl,
     companionExperience,
+    companionPlantCare,
+    companionReadingCount,
+    companionStargazingCount,
     companionLevel,
     companionExperienceProgress,
     companionExperienceRemaining,
@@ -413,6 +430,7 @@ export const useUiStore = defineStore('ui', () => {
     setCompanionAccessory,
     setCustomCompanion,
     awardCompanionExperience,
+    recordCompanionRoomActivity,
     clearCustomCompanion,
     toggleContentWidth,
     setContentWidth,

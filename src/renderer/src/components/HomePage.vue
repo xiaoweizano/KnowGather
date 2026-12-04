@@ -756,6 +756,88 @@ function journalDate(value: string): string {
 .home-companion-art.weather-rainy .room-window span { color: #6685b3; }
 .home-companion-art.weather-starry .room-window { background: color-mix(in srgb, #34385e 42%, var(--panel-bg)); }
 .home-companion-art.weather-starry .room-window span { color: #f0df9a; }
+
+/* Small ambient details make the room feel alive without adding a runtime. */
+.home-companion-art.weather-rainy .home-companion-room::before {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  width: 26px;
+  height: 32px;
+  border-radius: 5px;
+  background: repeating-linear-gradient(112deg, transparent 0 5px, #7899c966 5px 6px, transparent 6px 10px);
+  content: '';
+  animation: room-rain-drift 1.8s linear infinite;
+  pointer-events: none;
+}
+.home-companion-art.weather-starry .home-companion-room::before {
+  position: absolute;
+  top: 13px;
+  left: 15px;
+  width: 18px;
+  height: 22px;
+  background: radial-gradient(circle at 20% 25%, #fff1b8 0 1px, transparent 1.7px), radial-gradient(circle at 72% 58%, #fff1b8 0 1px, transparent 1.7px), radial-gradient(circle at 38% 84%, #fff1b8 0 1px, transparent 1.7px);
+  content: '';
+  animation: room-stars-twinkle 2.4s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes room-rain-drift {
+  from { background-position: 0 -8px; }
+  to { background-position: 0 8px; }
+}
+@keyframes room-stars-twinkle {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+.home-companion-art.pose-reading .shizhi-mascot {
+  filter: drop-shadow(0 3px 5px color-mix(in srgb, var(--accent) 15%, transparent));
+}
+.home-companion-art.pose-focusing .shizhi-mascot {
+  animation: companion-focus-glance 5.2s ease-in-out infinite;
+}
+.home-companion-art.pose-resting .shizhi-mascot {
+  animation: companion-soft-breath 3.8s ease-in-out infinite;
+}
+.home-companion-art.pose-focusing .home-companion-avatar::after {
+  position: absolute;
+  top: 13px;
+  right: 12px;
+  color: var(--accent-strong);
+  content: '✦';
+  font-size: 11px;
+  animation: companion-focus-spark 2.6s ease-in-out infinite;
+}
+.home-companion-art.pose-resting .home-companion-avatar::after {
+  position: absolute;
+  top: 11px;
+  right: 7px;
+  color: var(--text-tertiary);
+  content: 'z z';
+  font-size: 9px;
+  letter-spacing: 1px;
+  animation: companion-snooze 2.8s ease-in-out infinite;
+}
+@keyframes companion-focus-glance {
+  0%, 72%, 100% { filter: none; }
+  78% { filter: brightness(1.08); }
+  84% { filter: none; }
+}
+@keyframes companion-soft-breath {
+  0%, 100% { filter: brightness(0.98); }
+  50% { filter: brightness(1.04); }
+}
+@keyframes companion-focus-spark {
+  0%, 100% { opacity: 0.35; transform: translateY(1px) scale(0.85); }
+  50% { opacity: 1; transform: translateY(-2px) scale(1.1); }
+}
+@keyframes companion-snooze {
+  0%, 100% { opacity: 0.35; transform: translate(0, 2px); }
+  50% { opacity: 1; transform: translate(2px, -4px); }
+}
+/* Higher levels add a little more life to the room's ambient details. */
+.home-companion-art.stage-3.weather-starry .room-window { box-shadow: 0 0 9px #f0df9a55; }
+.home-companion-art.stage-4.weather-starry .home-companion-room { box-shadow: inset 0 0 18px #e5d18d22, inset 0 -9px 0 color-mix(in srgb, var(--accent) 5%, transparent); }
+
 .room-collection { position: absolute; z-index: 6; top: 37px; right: 2px; display: flex; width: 116px; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--accent-soft-border); border-radius: 9px; background: var(--panel-strong); box-shadow: 0 5px 18px #30244a20; color: var(--text-secondary); font-size: 9px; text-align: left; pointer-events: none; }
 .room-collection strong { color: var(--text-primary); font-size: 10px; }
 .room-collection small { color: var(--text-tertiary); font-size: 8px; }
@@ -880,7 +962,17 @@ function journalDate(value: string): string {
 }
 @media (prefers-reduced-motion: reduce) {
   .home-companion-avatar { transition: none; }
-  .home-companion-art.pose-reading .home-companion-avatar::after { animation: none; }
+  .home-companion-art.pose-reading .home-companion-avatar::after,
+  .home-companion-art.pose-focusing .home-companion-avatar::after,
+  .home-companion-art.pose-resting .home-companion-avatar::after,
+  .home-companion-art.weather-rainy .home-companion-room::before,
+  .home-companion-art.weather-starry .home-companion-room::before {
+    animation: none;
+  }
+  .home-companion-art.pose-focusing .shizhi-mascot,
+  .home-companion-art.pose-resting .shizhi-mascot {
+    animation: none;
+  }
 }
 
 .home-companion-accessory { position: absolute; z-index: 4; pointer-events: none; filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--text-primary) 18%, transparent)); line-height: 1; }

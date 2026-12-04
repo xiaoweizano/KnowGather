@@ -128,6 +128,19 @@ describe('focus, theme and companion preferences', () => {
     expect(home).toContain('.home-companion-art.scene-night .room-window')
   })
 
+  it('adds lightweight reading, focus, rest and weather ambience', async () => {
+    const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
+    expect(home).toContain('companion-page-turn')
+    expect(home).toContain('companion-focus-glance')
+    expect(home).toContain('companion-soft-breath')
+    expect(home).toContain('companion-snooze')
+    expect(home).toContain('room-rain-drift')
+    expect(home).toContain('room-stars-twinkle')
+    expect(home).toContain('.home-companion-art.stage-4.weather-starry')
+    expect(home).toContain('home-companion-art.pose-resting .shizhi-mascot')
+    expect(home).toContain('prefers-reduced-motion: reduce')
+  })
+
   it('moves the companion to the active room activity and respects reduced motion', async () => {
     const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
     expect(home).toContain('pose-${companionPose}')

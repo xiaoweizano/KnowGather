@@ -161,6 +161,7 @@ const enUS: Messages = {
   'home.mascot.autonomousReading': 'Let me browse our collection for a little inspiration.',
   'home.mascot.autonomousWatering': 'Time to water the little plant. Keep growing!',
   'home.mascot.autonomousStargazing': 'The stars are lovely tonight. Stay and watch with me?',
+  'home.mascot.autonomousDrawing': 'Let’s sketch a little idea and save today’s inspiration.',
   'home.mascot.ambientThinking': 'Let me think about that for a moment…',
   'home.mascot.ambientSleepy': 'My eyes are getting heavy… shall we rest a little?',
   'home.mascot.ambientWelcome': 'You’re back! I’ve been right here with you.',

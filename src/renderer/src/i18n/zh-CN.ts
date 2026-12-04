@@ -161,6 +161,7 @@ const zhCN: Messages = {
   'home.mascot.autonomousReading': '我来翻翻收藏，看看有没有新的灵感～',
   'home.mascot.autonomousWatering': '给小植物浇浇水，今天也要好好长大呀！',
   'home.mascot.autonomousStargazing': '今晚的星星真漂亮，陪我看一会儿吧。',
+  'home.mascot.autonomousDrawing': '画下一点灵感，把今天的小发现收藏起来～',
   'home.mascot.ambientThinking': '让我安静想一想……',
   'home.mascot.ambientSleepy': '眼皮有点重啦……休息一会儿吧。',
   'home.mascot.ambientWelcome': '你回来啦！我一直在这里陪着你～',

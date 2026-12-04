@@ -31,7 +31,7 @@ const companionPanelOpen = ref(false)
 const roomWeather = ref<'sunny' | 'rainy' | 'starry'>('sunny')
 const roomShelfOpen = ref(false)
 const companionResting = ref(false)
-const autonomousActivity = ref<'idle' | 'reading' | 'watering' | 'stargazing'>('idle')
+const autonomousActivity = ref<'idle' | 'reading' | 'watering' | 'stargazing' | 'drawing'>('idle')
 let lastAutonomousActivity: Exclude<typeof autonomousActivity.value, 'idle'> | undefined
 const companionInteraction = ref<'idle' | 'pet' | 'focus' | 'rest' | 'encourage' | 'celebrate'>('idle')
 const companionMemory = ref<{ action: Exclude<typeof companionInteraction.value, 'idle'>; at: number } | null>(null)
@@ -125,6 +125,7 @@ const autonomousMessage = computed(() => {
   if (autonomousActivity.value === 'reading') return t('home.mascot.autonomousReading')
   if (autonomousActivity.value === 'watering') return t('home.mascot.autonomousWatering')
   if (autonomousActivity.value === 'stargazing') return t('home.mascot.autonomousStargazing')
+  if (autonomousActivity.value === 'drawing') return t('home.mascot.autonomousDrawing')
   return ''
 })
 
@@ -165,7 +166,7 @@ const mascotMood = computed<'idle' | 'happy' | 'curious' | 'thinking' | 'sleepy'
 })
 
 // The companion moves to the room feature currently being used.
-const companionPose = computed<'idle' | 'reading' | 'focusing' | 'resting' | 'watering' | 'stargazing'>(() => {
+const companionPose = computed<'idle' | 'reading' | 'focusing' | 'resting' | 'watering' | 'stargazing' | 'drawing'>(() => {
   if (companionResting.value || companionInteraction.value === 'rest') return 'resting'
   if (roomShelfOpen.value) return 'reading'
   if (companionInteraction.value === 'focus') return 'focusing'
@@ -196,12 +197,14 @@ function scheduleAmbientBeat(): void {
         ? ['stargazing', 'reading']
         : roomWeather.value === 'rainy'
           ? ['reading', 'stargazing']
-          : ui.companionLevel >= 2 ? ['reading', 'watering', 'stargazing'] : ['reading', 'stargazing']
+          : ['reading', 'stargazing']
+      if (ui.companionLevel >= 2 && dayPhase.value !== 'night' && roomWeather.value !== 'rainy') candidates.push('watering')
+      if (ui.companionLevel >= 3 && dayPhase.value !== 'night') candidates.push('drawing')
       const alternatives = candidates.filter((candidate) => candidate !== lastAutonomousActivity)
       const activity = alternatives[Math.floor(Math.random() * alternatives.length)] ?? candidates[0]
       lastAutonomousActivity = activity
       autonomousActivity.value = activity
-      ambientMood.value = activity === 'watering' ? 'celebrate' : activity === 'reading' ? 'thinking' : 'curious'
+      ambientMood.value = activity === 'watering' ? 'celebrate' : activity === 'reading' || activity === 'drawing' ? 'thinking' : 'curious'
       if (ambientResetTimer) clearTimeout(ambientResetTimer)
       ambientResetTimer = setTimeout(() => {
         if (autonomousActivity.value === activity) autonomousActivity.value = 'idle'
@@ -405,11 +408,12 @@ function journalDate(value: string): string {
         <div class="home-companion-scene">
           <div class="home-companion-art" :class="[`stage-${Math.min(4, ui.companionLevel >= 5 ? 4 : ui.companionLevel >= 3 ? 3 : ui.companionLevel >= 2 ? 2 : 1)}`, `scene-${dayPhase}`, `weather-${roomWeather}`, `pose-${companionPose}`]">
             <span class="home-companion-room" aria-hidden="true">
-              <span class="room-window" :class="{ 'is-stargazing': autonomousActivity === 'stargazing' }"><span>{{ roomWeather === 'rainy' ? '☂' : roomWeather === 'starry' ? '✦' : dayPhase === 'night' ? '☾' : '☀' }}</span><i v-if="autonomousActivity === 'stargazing'" class="room-shooting-star" /></span>
+              <span class="room-window" :class="{ 'is-stargazing': autonomousActivity === 'stargazing' }"><span>{{ roomWeather === 'rainy' ? '☂' : roomWeather === 'starry' ? '✦' : dayPhase === 'night' ? '☾' : '☀' }}</span><i v-if="autonomousActivity === 'stargazing'" class="room-shooting-star" /><i v-if="autonomousActivity === 'stargazing' && ui.companionLevel >= 5" class="room-constellation" /></span>
               <span class="room-shelf" :class="{ 'is-reading': autonomousActivity === 'reading' }"><i /><i /><i /></span>
               <span class="room-plant" :class="{ 'is-watered': autonomousActivity === 'watering' }">✿</span>
               <span v-if="dayPhase === 'night' || dayPhase === 'middayRest' || companionResting" class="room-bed"><i /></span>
               <span v-else class="room-desk"><i /></span>
+              <span v-if="autonomousActivity === 'drawing' && ui.companionLevel >= 3" class="room-sketchpad" aria-hidden="true"><i /></span>
               <span v-if="ui.companionLevel >= 2" class="room-wall-lamp" aria-hidden="true">✧</span>
               <span v-if="ui.companionLevel >= 3" class="room-picture" aria-hidden="true">♡</span>
               <span v-if="ui.companionLevel >= 5" class="room-star-light" aria-hidden="true">✦</span>
@@ -908,6 +912,14 @@ function journalDate(value: string): string {
 .room-plant.is-watered { animation: room-plant-bloom 1.4s ease-in-out 2; }
 .room-shelf.is-reading i:first-child { animation: companion-page-turn 1.1s ease-in-out 2; transform-origin: bottom center; }
 .room-window.is-stargazing .room-shooting-star { position: absolute; z-index: 2; top: 8px; left: 5px; width: 12px; height: 2px; border-radius: 2px; background: #e9c878; box-shadow: 0 0 5px #e9c878; transform: rotate(-35deg); animation: room-shooting-star 1.2s ease-out 1 both; }
+.room-sketchpad { position: absolute; z-index: 2; bottom: 19px; left: 18px; width: 16px; height: 12px; border: 1px solid color-mix(in srgb, #c99e79 58%, var(--border-soft)); border-radius: 2px; background: #fff9e9; transform: rotate(-8deg); box-shadow: 0 2px 3px #00000012; }
+.room-sketchpad i { position: absolute; top: 3px; left: 3px; width: 8px; height: 5px; border-top: 1px solid #a99bd8; border-bottom: 1px solid #a99bd8; transform: skewY(-22deg); animation: room-sketch 1.8s ease-in-out infinite; }
+.room-window .room-constellation { position: absolute; z-index: 1; right: 4px; bottom: 5px; width: 12px; height: 11px; border: 1px solid #e9dca5; border-left-color: transparent; border-radius: 50%; opacity: .9; transform: rotate(25deg); animation: room-constellation-glow 2.4s ease-in-out infinite alternate; }
+.room-window .room-constellation::before, .room-window .room-constellation::after { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #fff1b8; box-shadow: 0 0 4px #fff1b8; content: ''; }
+.room-window .room-constellation::before { top: -2px; left: 1px; }
+.room-window .room-constellation::after { right: -2px; bottom: 1px; }
+@keyframes room-sketch { 0%, 100% { opacity: .5; transform: translateY(0) skewY(-22deg); } 50% { opacity: 1; transform: translateY(-2px) skewY(-22deg); } }
+@keyframes room-constellation-glow { from { opacity: .55; filter: brightness(.9); } to { opacity: 1; filter: brightness(1.3); } }
 @keyframes room-plant-bloom { 0%, 100% { transform: scale(1) rotate(0); } 45% { transform: scale(1.22) rotate(-9deg); } 70% { transform: scale(1.12) rotate(7deg); } }
 @keyframes room-shooting-star { 0% { opacity: 0; transform: translate(-3px, 4px) rotate(-35deg); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(15px, -12px) rotate(-35deg); } }
 .room-desk {
@@ -1015,6 +1027,8 @@ function journalDate(value: string): string {
 }
 @media (prefers-reduced-motion: reduce) {
   .home-companion-avatar { transition: none; }
+  .room-sketchpad i,
+  .room-window .room-constellation,
   .room-plant.is-watered,
   .room-shelf.is-reading i:first-child,
   .room-window.is-stargazing .room-shooting-star,

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { closeHistory } from '@tiptap/pm/history'
 import { createEditorExtensions } from '../src/renderer/src/editor/core/extensions'
 import {
   appendTableColumn,
@@ -299,6 +300,8 @@ describe('table undo and redo', () => {
     editors.push(editor)
     editor.commands.setTextSelection(2)
     editor.commands.insertTable({ rows: 2, cols: 2, withHeaderRow: true })
+    // Keep insertion and deletion as separate undo events even when performed quickly.
+    editor.view.dispatch(closeHistory(editor.state.tr))
 
     let table: { node: ProseMirrorNode; pos: number } | null = null
     editor.state.doc.descendants((node, pos) => {

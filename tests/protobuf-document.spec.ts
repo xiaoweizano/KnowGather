@@ -52,13 +52,31 @@ describe('experimental Protobuf document codec', () => {
     const json = Buffer.from(JSON.stringify(source), 'utf8')
     const protobuf = encodeTiptapDocument(source)
     const jsonGzip = gzipSync(json), protobufGzip = gzipSync(protobuf)
+    const iterations = 100
+    const jsonEncodeStart = performance.now()
+    for (let index = 0; index < iterations; index += 1) JSON.stringify(source)
+    const jsonEncodeMs = performance.now() - jsonEncodeStart
+    const protoEncodeStart = performance.now()
+    for (let index = 0; index < iterations; index += 1) encodeTiptapDocument(source)
+    const protoEncodeMs = performance.now() - protoEncodeStart
+    const jsonDecodeStart = performance.now()
+    for (let index = 0; index < iterations; index += 1) JSON.parse(json.toString('utf8'))
+    const jsonDecodeMs = performance.now() - jsonDecodeStart
+    const protoDecodeStart = performance.now()
+    for (let index = 0; index < iterations; index += 1) decodeTiptapDocument(protobuf)
+    const protoDecodeMs = performance.now() - protoDecodeStart
     console.info('[protobuf benchmark]', {
+      iterations,
       jsonBytes: json.byteLength,
       protobufBytes: protobuf.byteLength,
       rawReductionPercent: ((1 - protobuf.byteLength / json.byteLength) * 100).toFixed(1),
       jsonGzipBytes: jsonGzip.byteLength,
       protobufGzipBytes: protobufGzip.byteLength,
       gzipReductionPercent: ((1 - protobufGzip.byteLength / jsonGzip.byteLength) * 100).toFixed(1),
+      jsonEncodeMs: jsonEncodeMs.toFixed(1),
+      protobufEncodeMs: protoEncodeMs.toFixed(1),
+      jsonDecodeMs: jsonDecodeMs.toFixed(1),
+      protobufDecodeMs: protoDecodeMs.toFixed(1),
     })
     expect(decodeTiptapDocument(protobuf)).toEqual(source)
     expect(protobuf.byteLength).toBeLessThan(json.byteLength)

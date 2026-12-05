@@ -287,3 +287,40 @@ describe('focus, theme and companion preferences', () => {
     expect(css).toContain('transition-duration: 0.01ms !important')
   })
 })
+
+
+describe('companion interaction preferences', () => {
+  it('persists explicit interaction counts and restores the favorite action', () => {
+    const ui = useUiStore()
+    ui.recordCompanionInteraction('focus')
+    ui.recordCompanionInteraction('focus')
+    ui.recordCompanionInteraction('pet')
+
+    expect(ui.companionInteractionCounts).toEqual({ pet: 1, focus: 2, rest: 0, encourage: 0, celebrate: 0 })
+    expect(ui.favoriteCompanionInteraction).toBe('focus')
+    expect(storage.getItem('shizhi.companion-interaction-counts')).toBe(JSON.stringify(ui.companionInteractionCounts))
+
+    setActivePinia(createPinia())
+    const restored = useUiStore()
+    expect(restored.companionInteractionCounts.focus).toBe(2)
+    expect(restored.favoriteCompanionInteraction).toBe('focus')
+  })
+
+  it('keeps interaction actions independent and has no favorite before an interaction', () => {
+    const ui = useUiStore()
+    expect(ui.favoriteCompanionInteraction).toBeNull()
+    ui.recordCompanionInteraction('rest')
+    expect(ui.companionInteractionCounts).toEqual({ pet: 0, focus: 0, rest: 1, encourage: 0, celebrate: 0 })
+    expect(ui.favoriteCompanionInteraction).toBe('rest')
+    expect(storage.getItem('shizhi.companion-interaction-counts')).not.toContain('document')
+  })
+
+  it('recovers safely from malformed or out-of-range stored interaction data', () => {
+    storage.setItem('shizhi.companion-interaction-counts', '{broken')
+    expect(useUiStore().favoriteCompanionInteraction).toBeNull()
+
+    storage.setItem('shizhi.companion-interaction-counts', JSON.stringify({ focus: 12000, pet: -4, rest: 2.8 }))
+    const restored = useUiStore()
+    expect(restored.companionInteractionCounts).toEqual({ pet: 0, focus: 9999, rest: 2, encourage: 0, celebrate: 0 })
+  })
+})

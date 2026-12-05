@@ -9,6 +9,8 @@ export type ContentWidth = 'comfortable' | 'wide'
 export type AccentColor = 'violet' | 'mint' | 'cream' | 'sakura' | 'ocean'
 export type MotionPreference = 'full' | 'reduced' | 'off'
 export type CompanionAccessory = 'none' | 'scarf' | 'bow' | 'glasses' | 'crown'
+export type CompanionInteractionAction = 'pet' | 'focus' | 'rest' | 'encourage' | 'celebrate'
+const COMPANION_INTERACTION_ACTIONS: readonly CompanionInteractionAction[] = ['pet', 'focus', 'rest', 'encourage', 'celebrate']
 export const COMPANION_ACCESSORIES: ReadonlyArray<{ value: CompanionAccessory; unlockLevel: number }> = [
   { value: 'none', unlockLevel: 1 }, { value: 'scarf', unlockLevel: 2 }, { value: 'bow', unlockLevel: 3 },
   { value: 'glasses', unlockLevel: 5 }, { value: 'crown', unlockLevel: 8 },
@@ -79,6 +81,17 @@ export const useUiStore = defineStore('ui', () => {
   const companionPlantCare = ref(readNumber('shizhi.room.plant-care', 0, 0, 9999))
   const companionReadingCount = ref(readNumber('shizhi.room.reading-count', 0, 0, 9999))
   const companionStargazingCount = ref(readNumber('shizhi.room.stargazing-count', 0, 0, 9999))
+  // Remember only explicit companion actions; document titles and body text never enter this store.
+  const companionInteractionCounts = ref(readCompanionInteractionCounts())
+  const favoriteCompanionInteraction = computed<CompanionInteractionAction | null>(() => {
+    let favorite: CompanionInteractionAction | null = null
+    let highest = 0
+    for (const action of COMPANION_INTERACTION_ACTIONS) {
+      const count = companionInteractionCounts.value[action]
+      if (count > highest) { highest = count; favorite = action }
+    }
+    return favorite
+  })
   const companionLevel = computed(() => Math.floor(companionExperience.value / 100) + 1)
   const companionExperienceProgress = computed(() => companionExperience.value % 100)
   const companionExperienceRemaining = computed(() => 100 - companionExperienceProgress.value)
@@ -221,6 +234,15 @@ export const useUiStore = defineStore('ui', () => {
     writeStorage('shizhi.companion-daily-xp', String(companionDailyExperience.value))
     writeStorage('shizhi.companion-last-reward', String(now))
     return earned
+  }
+
+  function recordCompanionInteraction(action: CompanionInteractionAction): void {
+    if (!COMPANION_INTERACTION_ACTIONS.includes(action)) return
+    companionInteractionCounts.value = {
+      ...companionInteractionCounts.value,
+      [action]: Math.min(9999, companionInteractionCounts.value[action] + 1),
+    }
+    writeStorage('shizhi.companion-interaction-counts', JSON.stringify(companionInteractionCounts.value))
   }
 
   function recordCompanionRoomActivity(activity: 'watering' | 'reading' | 'stargazing'): void {
@@ -394,6 +416,8 @@ export const useUiStore = defineStore('ui', () => {
     companionPlantCare,
     companionReadingCount,
     companionStargazingCount,
+    companionInteractionCounts,
+    favoriteCompanionInteraction,
     companionLevel,
     companionExperienceProgress,
     companionExperienceRemaining,
@@ -430,6 +454,7 @@ export const useUiStore = defineStore('ui', () => {
     setCompanionAccessory,
     setCustomCompanion,
     awardCompanionExperience,
+    recordCompanionInteraction,
     recordCompanionRoomActivity,
     clearCustomCompanion,
     toggleContentWidth,
@@ -571,6 +596,26 @@ function readNumber(key: string, fallback: number, min: number, max: number, pre
   const stored = Number(readStorage(key))
   if (!Number.isFinite(stored) || readStorage(key) === null) return fallback
   return clampNumber(stored, min, max, precision)
+}
+
+function readCompanionInteractionCounts(): Record<CompanionInteractionAction, number> {
+  const fallback: Record<CompanionInteractionAction, number> = { pet: 0, focus: 0, rest: 0, encourage: 0, celebrate: 0 }
+  const raw = readStorage('shizhi.companion-interaction-counts')
+  if (!raw) return fallback
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return fallback
+    const source = parsed as Record<string, unknown>
+    for (const action of COMPANION_INTERACTION_ACTIONS) {
+      const value = source[action]
+      if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+        fallback[action] = Math.min(9999, Math.floor(value))
+      }
+    }
+  } catch {
+    return { pet: 0, focus: 0, rest: 0, encourage: 0, celebrate: 0 }
+  }
+  return fallback
 }
 
 function readStorage(key: string): string | null {

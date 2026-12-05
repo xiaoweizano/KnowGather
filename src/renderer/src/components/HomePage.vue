@@ -107,6 +107,19 @@ const companionStage = computed(() => ui.companionLevel >= 5
       ? t('home.mascot.stage2')
       : t('home.mascot.stage1'))
 
+const favoriteInteractionLabel = computed(() => {
+  const action = ui.favoriteCompanionInteraction
+  if (!action) return ''
+  const labels = {
+    pet: t('home.mascot.actionPet'),
+    focus: t('home.mascot.actionFocus'),
+    rest: t('home.mascot.actionRest'),
+    encourage: t('home.mascot.actionEncourage'),
+    celebrate: t('home.mascot.actionCelebrate'),
+  }
+  return t('home.mascot.room.favoriteInteraction', { action: labels[action] })
+})
+
 const companionTip = computed(() => {
   if (companionInteraction.value === 'focus') return t('home.mascot.tip2')
   if (companionInteraction.value === 'rest') return t('home.mascot.tip1')
@@ -361,6 +374,7 @@ function toggleRoomRest(): void {
 function interactWithCompanion(action: 'pet' | 'focus' | 'rest' | 'encourage' | 'celebrate'): void {
   if (action === 'focus') companionResting.value = false
   if (action === 'rest') companionResting.value = true
+  ui.recordCompanionInteraction(action)
   companionInteraction.value = action
   companionMemory.value = { action, at: Date.now() }
   if (companionMemoryTimer) clearTimeout(companionMemoryTimer)
@@ -450,6 +464,7 @@ function journalDate(value: string): string {
               <small>{{ t('home.mascot.room.plantMemory', { count: ui.companionPlantCare }) }}</small>
               <small>{{ t('home.mascot.room.readingMemory', { count: ui.companionReadingCount }) }}</small>
               <small>{{ t('home.mascot.room.stargazingMemory', { count: ui.companionStargazingCount }) }}</small>
+              <small v-if="favoriteInteractionLabel">{{ favoriteInteractionLabel }}</small>
               <small>{{ t('home.mascot.room.collectionUnlocks') }}</small>
             </div>
           </div>

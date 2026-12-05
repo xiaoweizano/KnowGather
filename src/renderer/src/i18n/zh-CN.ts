@@ -132,6 +132,7 @@ const zhCN: Messages = {
   'home.mascot.room.readingMemory': '一起翻阅过 {count} 次书架',
   'home.mascot.room.stargazingMemory': '一起看过 {count} 次星空',
   'home.mascot.room.collectionUnlocks': '继续记录，解锁更多房间装饰。',
+  'home.mascot.room.favoriteInteraction': '我们最常一起：{action}',
   'home.mascot.interact': '和拾知萌宠互动',
   'home.mascot.panelTitle': '想一起做点什么？',
   'home.mascot.actionPet': '摸摸头',

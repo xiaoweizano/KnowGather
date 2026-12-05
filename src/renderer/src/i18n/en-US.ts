@@ -132,6 +132,7 @@ const enUS: Messages = {
   'home.mascot.room.readingMemory': 'Bookshelf visits together: {count}',
   'home.mascot.room.stargazingMemory': 'Stargazing moments together: {count}',
   'home.mascot.room.collectionUnlocks': 'Keep writing to unlock more room decorations.',
+  'home.mascot.room.favoriteInteraction': 'Our favorite thing to do: {action}',
   'home.mascot.interact': 'Interact with the Shizhi companion',
   'home.mascot.panelTitle': 'What shall we do together?',
   'home.mascot.actionPet': 'Give a little pat',

@@ -63,6 +63,11 @@ describe('find and replace matching', () => {
     expect(findMatches(segments, { query: 'cat', wholeWord: true })).toHaveLength(2)
   })
 
+  it('keeps CJK phrase searches useful with whole-word enabled', () => {
+    const segments = collectTextSegments(documentWith('知识管理工具与知识库'))
+    expect(findMatches(segments, { query: '知识', wholeWord: true })).toHaveLength(2)
+  })
+
   it('reports no matches for an empty query', () => {
     expect(findMatches(collectTextSegments(documentWith('any')), { query: '  ' })).toEqual([])
   })

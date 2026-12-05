@@ -118,7 +118,7 @@ export function replaceMatches(editor: Editor, matches: readonly FindMatch[], re
   return applied > 0 && chain.run()
 }
 
-/** True when the match is not flanked by letters/digits (CJK counts as word). */
+/** Latin/digit word boundaries; CJK phrases remain searchable without artificial spaces. */
 function isWordBounded(text: string, from: number, to: number): boolean {
   const before = from > 0 ? text[from - 1]! : ''
   const after = to < text.length ? text[to]! : ''
@@ -126,7 +126,8 @@ function isWordBounded(text: string, from: number, to: number): boolean {
 }
 
 function isWordChar(char: string): boolean {
-  return /[\p{L}\p{N}_]/u.test(char)
+  if (!/[\p{L}\p{N}_]/u.test(char)) return false
+  return !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(char)
 }
 
 /**

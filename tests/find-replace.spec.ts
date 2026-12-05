@@ -92,3 +92,29 @@ describe('multi-match replacement', () => {
     }
   })
 })
+
+
+describe('literal replacement content', () => {
+  it('inserts replacement text as text rather than parsing HTML', () => {
+    const editor = new Editor({ extensions: [StarterKit], content: '<p>find and find</p>' })
+    try {
+      const matches = findMatches(collectTextSegments(editor.state.doc), { query: 'find' })
+      expect(replaceMatches(editor, matches, '<b>literal</b> & text')).toBe(true)
+      expect(editor.state.doc.textContent).toBe('<b>literal</b> & text and <b>literal</b> & text')
+      expect(JSON.stringify(editor.getJSON())).not.toContain('"type":"bold"')
+      expect(editor.commands.undo()).toBe(true)
+      expect(editor.state.doc.textContent).toBe('find and find')
+    } finally { editor.destroy() }
+  })
+
+  it('supports empty replacement in one undo step', () => {
+    const editor = new Editor({ extensions: [StarterKit], content: '<p>remove me, remove me</p>' })
+    try {
+      const matches = findMatches(collectTextSegments(editor.state.doc), { query: 'remove me' })
+      expect(replaceMatches(editor, matches, '')).toBe(true)
+      expect(editor.state.doc.textContent).toBe(', ')
+      expect(editor.commands.undo()).toBe(true)
+      expect(editor.state.doc.textContent).toBe('remove me, remove me')
+    } finally { editor.destroy() }
+  })
+})

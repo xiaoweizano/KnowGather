@@ -55,3 +55,31 @@ describe('clipboard sanitizer', () => {
     expect(output).toContain('编码链接')
   })
 })
+
+
+describe('clipboard URI allowlist', () => {
+  it('rejects encoded control characters and unapproved protocols', () => {
+    const output = sanitizeClipboardHtml(`
+      <a href="java&Tab;script&colon;alert(1)">tab encoded</a>
+      <a href="ftp://example.com/file">ftp link</a>
+      <a href="file:///secret.txt">file link</a>
+      <a href="https://example.com/docs">safe link</a>
+    `)
+    expect(output).not.toContain('java&Tab;script')
+    expect(output).not.toContain('ftp://')
+    expect(output).not.toContain('file:///')
+    expect(output).toContain('href="https://example.com/docs"')
+    expect(output).toContain('tab encoded')
+  })
+
+  it('keeps ordinary relative links and local attachment links', () => {
+    const output = sanitizeClipboardHtml(`
+      <a href="../notes/today">relative</a>
+      <a href="#section">anchor</a>
+      <a href="shizhi-attachment://image.png">attachment</a>
+    `)
+    expect(output).toContain('href="../notes/today"')
+    expect(output).toContain('href="#section"')
+    expect(output).toContain('href="shizhi-attachment://image.png"')
+  })
+})

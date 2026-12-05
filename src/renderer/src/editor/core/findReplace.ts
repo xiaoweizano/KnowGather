@@ -112,7 +112,15 @@ export function replaceMatches(editor: Editor, matches: readonly FindMatch[], re
   let applied = 0
   for (const match of replacementSteps(matches)) {
     if (match.from < 0 || match.to > editor.state.doc.content.size || match.from >= match.to) continue
-    chain.insertContentAt({ from: match.from, to: match.to }, replacement)
+    if (replacement.length === 0) {
+      chain.deleteRange({ from: match.from, to: match.to })
+    } else {
+      // Replacement is literal text, not HTML to be parsed by Tiptap.
+      chain.insertContentAt(
+        { from: match.from, to: match.to },
+        { type: 'text', text: replacement },
+      )
+    }
     applied += 1
   }
   return applied > 0 && chain.run()

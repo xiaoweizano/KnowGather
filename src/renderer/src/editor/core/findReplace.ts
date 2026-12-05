@@ -38,10 +38,8 @@ export interface TextSegment {
  * Collects text runs with their document positions.
  *
  * Positions follow ProseMirror's own numbering: the document starts at 0 and a
- * text run beginning at `from` occupies `text.length` characters. A match
- * spanning a mark boundary yields several segments; the caller merges their
- * ranges, which is why a match is reported as one `[from, to)` pair even
- * though it may cover more than one run.
+ * text run beginning at `from` occupies `text.length` characters. The block key
+ * keeps mark-split inline runs together while keeping separate text blocks apart.
  */
 export function collectTextSegments(doc: ProseMirrorNode): TextSegment[] {
   const segments: TextSegment[] = []
@@ -59,11 +57,8 @@ export function collectTextSegments(doc: ProseMirrorNode): TextSegment[] {
 }
 
 /**
- * Finds every non-overlapping match in the order they appear.
- *
- * Matching happens over one concatenated string so a phrase broken by markup
- * (`**bo**ld` laid out as two runs) still matches; each hit is then mapped back
- * to the runs it covers.
+ * Finds every non-overlapping match in document order. Text is concatenated
+ * within each block only, so a phrase can cross mark boundaries but not blocks.
  */
 export function findMatches(segments: readonly TextSegment[], options: FindOptions): FindMatch[] {
   const query = options.query
@@ -123,7 +118,8 @@ export function replaceMatches(editor: Editor, matches: readonly FindMatch[], re
   return applied > 0 && chain.run()
 }
 
-/** True when the match is not flanked by letters/digits (CJK counts as word). */function isWordBounded(text: string, from: number, to: number): boolean {
+/** True when the match is not flanked by letters/digits (CJK counts as word). */
+function isWordBounded(text: string, from: number, to: number): boolean {
   const before = from > 0 ? text[from - 1]! : ''
   const after = to < text.length ? text[to]! : ''
   return !isWordChar(before) && !isWordChar(after)

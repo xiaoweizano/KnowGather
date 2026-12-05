@@ -73,15 +73,15 @@ describe('multi-match replacement', () => {
   it('replaces all matches in one undo step', () => {
     const editor = new Editor({
       extensions: [StarterKit],
-      content: '<p>cat and cat</p>',
+      content: '<p>cat and cat</p><p>cat</p>',
     })
     try {
       const matches = findMatches(collectTextSegments(editor.state.doc), { query: 'cat' })
-      expect(matches).toHaveLength(2)
+      expect(matches).toHaveLength(3)
       expect(replaceMatches(editor, matches, 'dog')).toBe(true)
-      expect(editor.state.doc.textContent).toBe('dog and dog')
+      expect(editor.state.doc.textContent).toBe('dog and dogdog')
       expect(editor.commands.undo()).toBe(true)
-      expect(editor.state.doc.textContent).toBe('cat and cat')
+      expect(editor.state.doc.textContent).toBe('cat and catcat')
     } finally {
       editor.destroy()
     }

@@ -12,13 +12,18 @@ const { t } = useI18n()
 const outline = shallowRef<OutlineItem[]>([])
 const activeIndex = ref(-1)
 let boundEditor: Editor | null = null
-let pending = 0
 let timer: ReturnType<typeof setTimeout> | null = null
 
 const hasOutline = computed(() => outline.value.length > 0)
 
+function handleTransaction({ transaction }: { transaction: { docChanged: boolean } }): void {
+  // Selection-only transactions are handled by selectionUpdate below. Avoid
+  // serializing the entire editor document for cursor movement and formatting
+  // transactions that do not change the document.
+  if (transaction.docChanged) scheduleRefresh()
+}
+
 function scheduleRefresh(): void {
-  pending += 1
   if (timer) return
   timer = setTimeout(() => {
     timer = null
@@ -38,12 +43,16 @@ function refresh(): void {
 
 function bindEditor(editor: Editor | null): void {
   if (boundEditor) {
-    boundEditor.off('transaction', scheduleRefresh)
+    boundEditor.off('transaction', handleTransaction)
     boundEditor.off('selectionUpdate', handleSelection)
+  }
+  if (timer) {
+    clearTimeout(timer)
+    timer = null
   }
   boundEditor = editor
   if (boundEditor) {
-    boundEditor.on('transaction', scheduleRefresh)
+    boundEditor.on('transaction', handleTransaction)
     boundEditor.on('selectionUpdate', handleSelection)
   }
   refresh()

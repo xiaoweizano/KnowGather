@@ -16,7 +16,7 @@ const ALLOWED_ATTRIBUTES = [
   'data-block-doc', 'data-block-label', 'data-block-embed',
 ] as const
 
-const SAFE_URI = /^(?:(?:https?|mailto|tel|shizhi-attachment):|(?:\\/|#|\\?|\\.{1,2}\\/)|(?:[^:/?#]+(?:[/?#]|$)))/i
+const SAFE_URI = /^(?:(?:https?|mailto|tel|shizhi-attachment):|(?:\/|#|\?|\.{1,2}\/)|(?:[^:/?#]+(?:[/?#]|$)))/i
 const DANGEROUS_BLOCK = /<(script|style|noscript|iframe|object|embed|form|textarea|select|button|head|meta|link)[^>]*>[\s\S]*?<\/\1\s*>/gi
 const DANGEROUS_SINGLE = /<\/?(?:script|style|noscript|iframe|object|embed|form|textarea|select|button|head|meta|link|input)[^>]*>/gi
 const DATA_IMAGE_URI = /\bdata:image\/[^\s"'<>]*/gi
@@ -133,7 +133,7 @@ function sanitizeUri(value: string, tagName: string, attributeName: string): str
   if (!trimmed) return null
   if (attributeName === 'src' && tagName !== 'img') return null
 
-  const decoded = decodeClipboardEntities(trimmed).replace(/[\\u0000-\\u0020\\u007f]+/g, '')
+  const decoded = decodeClipboardEntities(trimmed).replace(/[\u0000-\u0020\u007f]+/g, '')
   const scheme = decoded.match(/^([a-z][a-z0-9+.-]*):/i)?.[1]?.toLowerCase()
   if (scheme && !['http', 'https', 'mailto', 'tel', 'shizhi-attachment'].includes(scheme)) return null
   if (!SAFE_URI.test(decoded)) return null
@@ -143,8 +143,8 @@ function sanitizeUri(value: string, tagName: string, attributeName: string): str
 function decodeClipboardEntities(value: string): string {
   return decodeNumericEntities(value)
     .replace(/&colon;/gi, ':')
-    .replace(/&tab;/gi, '\\t')
-    .replace(/&newline;/gi, '\\n')
+    .replace(/&tab;/gi, '\t')
+    .replace(/&newline;/gi, '\n')
 }
 
 function decodeNumericEntities(value: string): string {

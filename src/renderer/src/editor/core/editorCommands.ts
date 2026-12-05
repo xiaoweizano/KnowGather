@@ -1,4 +1,5 @@
 import type { Editor } from '@tiptap/core'
+import { closeHistory } from '@tiptap/pm/history'
 import { translate } from '../../i18n'
 import { MAX_BLOCK_INDENT, normalizeBlockIndent, normalizeBlockLineHeight, isFormattableBlock } from '../extensions/blockFormat'
 
@@ -15,6 +16,20 @@ const HEADING_LEVELS: Record<string, number> = {
 }
 
 export function runEditorCommand(editor: Editor, command: EditorCommand): boolean {
+  // Formatting is an intentional editing action, not part of the surrounding
+  // typing burst. Close both sides so undo first reverses later typing, then
+  // the format change, then the earlier typing.
+  if (command !== 'undo' && command !== 'redo') {
+    editor.view.dispatch(closeHistory(editor.state.tr))
+  }
+  const applied = executeEditorCommand(editor, command)
+  if (command !== 'undo' && command !== 'redo') {
+    editor.view.dispatch(closeHistory(editor.state.tr))
+  }
+  return applied
+}
+
+function executeEditorCommand(editor: Editor, command: EditorCommand): boolean {
   switch (command) {
     case 'paragraph': return editor.chain().setParagraph().run()
     case 'heading1':

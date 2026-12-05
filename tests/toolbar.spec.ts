@@ -42,6 +42,33 @@ describe('formatting commands', () => {
     expect(JSON.stringify(editor.getJSON())).toContain('"type":"highlight"')
   })
 
+
+  it('keeps typing and formatting as separate undo events', () => {
+    const editor = createEditor('')
+    editor.commands.insertContent('甲')
+    editor.commands.setTextSelection({ from: 1, to: 2 })
+
+    expect(runEditorCommand(editor, 'bold')).toBe(true)
+    expect(editor.isActive('bold')).toBe(true)
+
+    editor.commands.setTextSelection(2)
+    editor.commands.insertContent('乙')
+    expect(editor.state.doc.textContent).toBe('甲乙')
+
+    // Later typing is undone first; the earlier formatted character remains.
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.textContent).toBe('甲')
+    expect(editor.state.doc.rangeHasMark(1, 2, editor.schema.marks.bold)).toBe(true)
+
+    // Formatting is its own event, independent of either typing burst.
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.textContent).toBe('甲')
+    expect(editor.state.doc.rangeHasMark(1, 2, editor.schema.marks.bold)).toBe(false)
+
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.textContent).toBe('')
+  })
+
   it('switches block types and list structures predictably', () => {
     const editor = createEditor()
     editor.commands.setTextSelection(3)

@@ -24,8 +24,8 @@ describe('clipboard sanitizer', () => {
   })
 
   it('preserves only safe code language classes and exact code whitespace', () => {
-    const code = 'const value = 1\\n\\t  console.log(value)  '
-    const output = sanitizeClipboardHtml(`<pre><code class=\"language-typescript other-style\">${code}</code></pre><code class=\"language-js\\n\">unsafe</code><p class=\"language-python\">not code</p>`)
+    const code = 'const value = 1\n\t  console.log(value)  '
+    const output = sanitizeClipboardHtml(`<pre><code class=\"language-typescript other-style\">${code}</code></pre><code class=\"language-js\n\">unsafe</code><p class=\"language-python\">not code</p>`)
 
     expect(output).toContain('<code class=\"language-typescript\">')
     expect(output).toContain(code)

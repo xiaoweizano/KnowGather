@@ -34,7 +34,6 @@ import { BlockReference, type BlockReferenceTarget } from '../extensions/blockRe
 import { BlockEmbed } from '../extensions/blockEmbed'
 import { Footnote } from '../extensions/footnote'
 import { FindHighlights } from '../extensions/findHighlights'
-import { FindHighlights } from '../extensions/findHighlights'
 import { createDragHandlePlugin } from './dragHandle'
 import { translate } from '../../i18n'
 

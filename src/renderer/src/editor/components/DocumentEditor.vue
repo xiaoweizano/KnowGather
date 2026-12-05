@@ -112,6 +112,7 @@ onMounted(async () => {
     onFocus: () => emit('focusChange', true),
     onBlur: () => emit('focusChange', false),
   })
+  lastPublishedDocument = instance.state.doc
   editor.value = instance
   instance.view.dom.addEventListener('compositionstart', handleCompositionStart, true)
   instance.view.dom.addEventListener('compositionend', handleCompositionEnd, true)
@@ -272,7 +273,7 @@ function publishContent(currentEditor: Editor): void {
   if (document === lastPublishedDocument) return
   lastPublishedDocument = document
   emit('change', currentEditor.getJSON() as TiptapDocument)
-}}
+}
 
 /**
  * Handles files dropped onto the editor.

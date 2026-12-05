@@ -35,7 +35,11 @@ export const CodeHighlight = Extension.create({
           init: (_config, state) => buildDecorations(state.doc),
           apply: (transaction, previous, oldState) => {
             if (!transaction.docChanged) return previous
-            if (!transaction.mapping.maps.length || mappingTouchesCodeBlock(transaction, oldState.doc)) {
+            if (
+              !transaction.mapping.maps.length ||
+              transaction.mapping.maps.some((map) => map.ranges.length === 0) ||
+              mappingTouchesCodeBlock(transaction, oldState.doc)
+            ) {
               return buildDecorations(transaction.doc)
             }
             return previous.map(transaction.mapping, transaction.doc)

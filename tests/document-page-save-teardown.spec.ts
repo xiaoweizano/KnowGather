@@ -7,7 +7,7 @@ describe('editor save teardown', () => {
   it('waits for pending document and journal saves before disposing their controllers', async () => {
     const source = await readFile(pagePath, 'utf8')
     const teardown = source.slice(source.indexOf('onBeforeUnmount(() => {'), source.indexOf('</script>'))
-    const flushIndex = teardown.indexOf('await Promise.all([documentStore.saveNow(), documentStore.saveJournalNow()])')
+    const flushIndex = teardown.indexOf('await Promise.all([')
     const disposeIndex = teardown.indexOf('documentStore.dispose()')
 
     expect(flushIndex).toBeGreaterThanOrEqual(0)

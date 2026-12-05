@@ -336,6 +336,18 @@ describe('companion personality adaptation', () => {
     expect(home).toContain('home.mascot.room.personalityGrowing')
   })
 
+  it('reflects the formed companion personality in room details without replacing the room layout', async () => {
+    const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
+    expect(home).toContain('companionPersonality ? `personality-${companionPersonality}` : \'personality-none\'')
+    expect(home).toContain('v-if="companionPersonality" class="room-personality-detail"')
+    for (const personality of ['pet', 'focus', 'rest', 'encourage', 'celebrate']) {
+      expect(home).toContain('.room-personality-detail.detail-' + personality)
+      expect(home).toContain('.home-companion-art.personality-' + personality)
+    }
+    expect(home).toContain('[data-motion="reduced"] .room-personality-detail')
+    expect(home).toContain('[data-motion="off"] .room-personality-detail')
+    expect(home).toContain('@media (prefers-reduced-motion: reduce)')
+  })
   it('gently biases autonomous room activities toward the companion personality', async () => {
     const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
     expect(home).toContain('const personalityActivities: Record<NonNullable<typeof companionPersonality.value>, string[]>')

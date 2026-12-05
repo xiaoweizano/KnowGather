@@ -446,7 +446,7 @@ function journalDate(value: string): string {
       </div>
       <div v-if="ui.companionVisible" class="home-companion">
         <div class="home-companion-scene">
-          <div class="home-companion-art" :class="[`stage-${Math.min(4, ui.companionLevel >= 5 ? 4 : ui.companionLevel >= 3 ? 3 : ui.companionLevel >= 2 ? 2 : 1)}`, `scene-${dayPhase}`, `weather-${roomWeather}`, `pose-${companionPose}`]">
+          <div class="home-companion-art" :class="[`stage-${Math.min(4, ui.companionLevel >= 5 ? 4 : ui.companionLevel >= 3 ? 3 : ui.companionLevel >= 2 ? 2 : 1)}`, `scene-${dayPhase}`, `weather-${roomWeather}`, `pose-${companionPose}`, companionPersonality ? `personality-${companionPersonality}` : 'personality-none']">
             <span class="home-companion-room" aria-hidden="true">
               <span class="room-window" :class="{ 'is-stargazing': autonomousActivity === 'stargazing' }"><span>{{ roomWeather === 'rainy' ? '☂' : roomWeather === 'starry' ? '✦' : dayPhase === 'night' ? '☾' : '☀' }}</span><i v-if="autonomousActivity === 'stargazing'" class="room-shooting-star" /><i v-if="autonomousActivity === 'stargazing' && ui.companionLevel >= 5" class="room-constellation" /></span>
               <span class="room-shelf" :class="[`collection-stage-${shelfCollectionStage}`, { 'is-reading': autonomousActivity === 'reading' }]"><i /><i /><i /></span>
@@ -458,6 +458,7 @@ function journalDate(value: string): string {
               <span v-if="ui.companionLevel >= 3" class="room-picture" aria-hidden="true">♡</span>
               <span v-if="ui.companionLevel >= 5" class="room-star-light" aria-hidden="true">✦</span>
               <span v-if="ui.companionLevel >= 8" class="room-garland" aria-hidden="true">✧ · ✦ · ✧</span>
+              <span v-if="companionPersonality" class="room-personality-detail" :class="`detail-${companionPersonality}`" aria-hidden="true">{{ companionPersonality === 'pet' ? '♡' : companionPersonality === 'focus' ? '⌁' : companionPersonality === 'rest' ? '☁' : companionPersonality === 'encourage' ? '✿' : '✧' }}</span>
             </span>
             <button type="button" class="room-hotspot room-window-hotspot" :aria-label="t('home.mascot.room.weather')" :title="t('home.mascot.room.weather')" @click="cycleRoomWeather">
               <span class="sr-only">{{ t('home.mascot.room.weather') }}</span>
@@ -836,6 +837,18 @@ function journalDate(value: string): string {
 .room-picture { position: absolute; top: 53px; right: 15px; display: grid; width: 12px; height: 11px; place-items: center; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border-soft)); border-radius: 2px; color: #d58caa; font-size: 8px; }
 .room-star-light { position: absolute; top: 40px; left: 52px; color: #d7b86c; font-size: 9px; text-shadow: 0 0 7px #e9d48a; }
 .room-garland { position: absolute; top: 2px; left: 43px; color: #c4a7e8; font-size: 6px; letter-spacing: 1px; }
+/* A formed personality leaves a small, persistent signature in the room. */
+.room-personality-detail { position: absolute; z-index: 1; top: 43px; right: 13px; display: grid; width: 15px; height: 15px; place-items: center; border: 1px solid transparent; border-radius: 6px; font-size: 12px; line-height: 1; opacity: .9; pointer-events: none; transition: color 400ms ease, background 400ms ease, border-color 400ms ease, box-shadow 400ms ease; }
+.room-personality-detail.detail-pet { color: #c879a0; background: #f6dce8a8; border-color: #e9b9d0; box-shadow: 0 0 8px #e9b9d044; }
+.room-personality-detail.detail-focus { color: #7186bd; background: #e3e9f8b8; border-color: #b9c7e8; box-shadow: 0 0 7px #9baee044; }
+.room-personality-detail.detail-rest { color: #8b82b7; background: #ece9f8b8; border-color: #d0c9e9; box-shadow: 0 0 8px #c5bce844; }
+.room-personality-detail.detail-encourage { color: #659b78; background: #e2f1e4b8; border-color: #b9dcbf; box-shadow: 0 0 8px #a9d6ae55; }
+.room-personality-detail.detail-celebrate { color: #b58a42; background: #f8efd6c7; border-color: #ead49b; box-shadow: 0 0 9px #e8ce8b66; }
+.home-companion-art.personality-pet .home-companion-room { background-image: radial-gradient(ellipse at 82% 44%, #f3dce855, transparent 34%); }
+.home-companion-art.personality-focus .room-desk { box-shadow: 0 0 7px #9baee077; }
+.home-companion-art.personality-rest .home-companion-room { background-image: radial-gradient(ellipse at 82% 50%, #dcd7f055, transparent 38%); }
+.home-companion-art.personality-encourage .room-plant { filter: saturate(1.25) drop-shadow(0 0 4px #a9d6ae88); }
+.home-companion-art.personality-celebrate .room-star-light { text-shadow: 0 0 9px #f0d48b, 0 0 14px #f0d48b77; }
 .home-companion-art.weather-rainy .home-companion-room { background-image: linear-gradient(180deg, color-mix(in srgb, #8299bd 28%, var(--panel-bg)), color-mix(in srgb, #a5b2c8 12%, var(--panel-bg))); }
 .home-companion-art.weather-rainy .room-window span { color: #6685b3; }
 .home-companion-art.weather-starry .room-window { background: color-mix(in srgb, #34385e 42%, var(--panel-bg)); }
@@ -1079,6 +1092,15 @@ function journalDate(value: string): string {
 @keyframes companion-page-turn {
   0%, 100% { transform: rotate(-8deg) translateY(0); }
   50% { transform: rotate(8deg) translateY(-3px); }
+}
+/* Personality accents remain static when motion is reduced or disabled. */
+@media (prefers-reduced-motion: reduce) {
+  .room-personality-detail { transition: none; animation: none; }
+}
+[data-motion="reduced"] .room-personality-detail,
+[data-motion="off"] .room-personality-detail {
+  transition: none;
+  animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .home-companion-avatar { transition: none; }

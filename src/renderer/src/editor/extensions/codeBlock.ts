@@ -6,6 +6,11 @@ import { highlight } from '../core/syntaxHighlight'
 
 const PLUGIN_KEY = new PluginKey('shizhi-code-highlight')
 
+/** Keep interactive typing responsive in unusually large pasted code blocks. */
+export const MAX_HIGHLIGHTED_CODE_BLOCK_LENGTH = 20_000
+/** Bound total tokenization work when a document contains many code blocks. */
+export const MAX_HIGHLIGHTED_DOCUMENT_CODE_LENGTH = 100_000
+
 /**
  * Syntax colouring for code blocks.
  *
@@ -44,8 +49,12 @@ export const CodeHighlight = Extension.create({
 
 function buildDecorations(doc: ProseMirrorNode): DecorationSet {
   const decorations: Decoration[] = []
+  let remainingBudget = MAX_HIGHLIGHTED_DOCUMENT_CODE_LENGTH
   doc.descendants((node, pos) => {
     if (node.type.name !== 'codeBlock') return
+    const length = node.textContent.length
+    if (length > MAX_HIGHLIGHTED_CODE_BLOCK_LENGTH || length > remainingBudget) return
+    remainingBudget -= length
     decorations.push(...decorationsFor(pos, node))
   })
   return DecorationSet.create(doc, decorations)

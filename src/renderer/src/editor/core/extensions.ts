@@ -34,6 +34,7 @@ import { BlockReference, type BlockReferenceTarget } from '../extensions/blockRe
 import { BlockEmbed } from '../extensions/blockEmbed'
 import { Footnote } from '../extensions/footnote'
 import { FindHighlights } from '../extensions/findHighlights'
+import { FindHighlights } from '../extensions/findHighlights'
 import { createDragHandlePlugin } from './dragHandle'
 import { translate } from '../../i18n'
 
@@ -120,6 +121,7 @@ export function createEditorExtensions(options: EditorFeatureOptions = {}) {
     Attachment,
     CharacterCount,
     CodeHighlight,
+    FindHighlights,
     FoldHeadings.configure({
       levels: foldHeadings ? [1, 2, 3, 4, 5, 6] : [],
       initialFolds: options.initialFolds ?? [],

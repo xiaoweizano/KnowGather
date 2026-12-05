@@ -18,12 +18,12 @@ describe('editor find decorations', () => {
     ])
     const decorations = buildFindDecorations(doc, [
       { from: 5, to: 8 },
-      { from: 19, to: 22 },
+      { from: 18, to: 21 },
     ], 1)
 
     expect(decorations.find().map(({ from, to }) => [from, to])).toEqual([
       [5, 8],
-      [19, 22],
+      [18, 21],
     ])
   })
 

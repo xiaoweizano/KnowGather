@@ -13,6 +13,22 @@ function createEditor(content: JSONContent): Editor {
   return editor
 }
 
+function pressKey(editor: Editor, key: string): boolean {
+  const event = {
+    key,
+    altKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+    isComposing: false,
+    keyCode: 0,
+    preventDefault() {},
+    stopPropagation() {},
+  } as unknown as KeyboardEvent
+
+  return editor.view.someProp('handleKeyDown', (handler) => handler(editor.view, event)) ?? false
+}
+
 function codeDocument(text: string, withFollowingParagraph = false): JSONContent {
   return {
     type: 'doc',
@@ -34,13 +50,13 @@ describe('code block keyboard navigation', () => {
     const editor = createEditor(codeDocument('const value = 1'))
     editor.commands.setTextSelection(1 + 'const value = 1'.length)
 
-    editor.commands.keyboardShortcut('Enter')
+    pressKey(editor, 'Enter')
     expect(editor.state.selection.$from.parent.type.name).toBe('codeBlock')
-    editor.commands.keyboardShortcut('Enter')
+    pressKey(editor, 'Enter')
     expect(editor.state.selection.$from.parent.type.name).toBe('codeBlock')
     expect(editor.state.selection.$from.parent.textContent).toBe('const value = 1\n\n')
 
-    editor.commands.keyboardShortcut('Enter')
+    pressKey(editor, 'Enter')
 
     expect(editor.state.doc.childCount).toBe(2)
     expect(editor.state.doc.child(0).type.name).toBe('codeBlock')
@@ -53,7 +69,7 @@ describe('code block keyboard navigation', () => {
     const editor = createEditor(codeDocument('const value = 1', true))
     editor.commands.setTextSelection(1 + 'const value = 1'.length)
 
-    editor.commands.keyboardShortcut('ArrowDown')
+    pressKey(editor, 'ArrowDown')
 
     expect(editor.state.selection.$from.parent.type.name).toBe('paragraph')
     expect(editor.state.selection.$from.parent.textContent).toBe('下一段')
@@ -64,7 +80,7 @@ describe('code block keyboard navigation', () => {
     const editor = createEditor(codeDocument('const value = 1'))
     editor.commands.setTextSelection(1)
 
-    editor.commands.keyboardShortcut('ArrowUp')
+    pressKey(editor, 'ArrowUp')
 
     expect(editor.state.doc.childCount).toBe(2)
     expect(editor.state.doc.child(0).type.name).toBe('paragraph')
@@ -76,11 +92,61 @@ describe('code block keyboard navigation', () => {
     const editor = createEditor(codeDocument('const value = 1'))
     editor.commands.setTextSelection(1 + 'const value = 1'.length)
 
-    editor.commands.keyboardShortcut('ArrowDown')
+    pressKey(editor, 'ArrowDown')
 
     expect(editor.state.doc.childCount).toBe(2)
     expect(editor.state.doc.child(0).type.name).toBe('codeBlock')
     expect(editor.state.doc.child(1).type.name).toBe('paragraph')
     expect(editor.state.selection.$from.parent.type.name).toBe('paragraph')
+  })
+})
+
+
+describe('paragraph and list keyboard behavior', () => {
+  it('splits a paragraph with Enter, joins it with Backspace, and preserves undo/redo', () => {
+    const editor = createEditor({
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: '第一段第二段' }] }],
+    })
+    editor.commands.setTextSelection(4)
+
+    expect(pressKey(editor, 'Enter')).toBe(true)
+    expect(editor.state.doc.childCount).toBe(2)
+    expect(editor.state.doc.child(0).textContent).toBe('第一段')
+    expect(editor.state.doc.child(1).textContent).toBe('第二段')
+
+    editor.commands.setTextSelection(6)
+    expect(pressKey(editor, 'Backspace')).toBe(true)
+    expect(editor.state.doc.childCount).toBe(1)
+    expect(editor.state.doc.child(0).textContent).toBe('第一段第二段')
+
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.childCount).toBe(2)
+    expect(editor.state.doc.child(1).textContent).toBe('第二段')
+
+    expect(editor.commands.redo()).toBe(true)
+    expect(editor.state.doc.childCount).toBe(1)
+    expect(editor.state.doc.child(0).textContent).toBe('第一段第二段')
+  })
+
+  it('exits an empty final bullet item without deleting the preceding item', () => {
+    const editor = createEditor({
+      type: 'doc',
+      content: [{
+        type: 'bulletList',
+        content: [
+          { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: '保留的项目' }] }] },
+          { type: 'listItem', content: [{ type: 'paragraph' }] },
+        ],
+      }],
+    })
+    editor.commands.setTextSelection(1 + 8 + 2)
+
+    expect(pressKey(editor, 'Enter')).toBe(true)
+    expect(editor.state.doc.childCount).toBe(2)
+    expect(editor.state.doc.child(0).type.name).toBe('bulletList')
+    expect(editor.state.doc.child(0).childCount).toBe(1)
+    expect(editor.state.doc.child(0).firstChild?.textContent).toBe('保留的项目')
+    expect(editor.state.doc.child(1).type.name).toBe('paragraph')
   })
 })

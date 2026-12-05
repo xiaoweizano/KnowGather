@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Editor, type JSONContent } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
+import TaskList from '@tiptap/extension-task-list'
+import TaskItem from '@tiptap/extension-task-item'
 
 const editors: Editor[] = []
 
-function createEditor(content: JSONContent): Editor {
+function createEditor(content: JSONContent, extraExtensions: Editor['extensionManager']['extensions'] = []): Editor {
   const editor = new Editor({
-    extensions: [StarterKit.configure({ codeBlock: { enableTabIndentation: false } })],
+    extensions: [StarterKit.configure({ codeBlock: { enableTabIndentation: false } }), ...extraExtensions],
     content,
   })
   editors.push(editor)
@@ -27,6 +29,32 @@ function pressKey(editor: Editor, key: string): boolean {
   } as unknown as KeyboardEvent
 
   return editor.view.someProp('handleKeyDown', (handler) => handler(editor.view, event)) ?? false
+}
+
+function findTextStart(editor: Editor, text: string): number {
+  let position = -1
+  editor.state.doc.descendants((node, pos) => {
+    if (position < 0 && node.isText && node.text === text) {
+      position = pos
+      return false
+    }
+    return position < 0
+  })
+  if (position < 0) throw new Error(`Text not found: ${text}`)
+  return position
+}
+
+function findEmptyParagraphCursor(editor: Editor): number {
+  let position = -1
+  editor.state.doc.descendants((node, pos) => {
+    if (position < 0 && node.type.name === 'paragraph' && node.content.size === 0) {
+      position = pos + 1
+      return false
+    }
+    return position < 0
+  })
+  if (position < 0) throw new Error('Empty paragraph not found')
+  return position
 }
 
 function codeDocument(text: string, withFollowingParagraph = false): JSONContent {
@@ -158,5 +186,82 @@ describe('paragraph and list keyboard behavior', () => {
     expect(editor.state.doc.child(0).childCount).toBe(1)
     expect(editor.state.doc.child(0).firstChild?.textContent).toBe('保留的项目')
     expect(editor.state.doc.child(1).type.name).toBe('paragraph')
+  })
+})
+
+
+describe('nested and task list keyboard behavior', () => {
+  it('nests a list item with Tab and lifts it back with Shift-Tab', () => {
+    const editor = createEditor({
+      type: 'doc',
+      content: [{
+        type: 'bulletList',
+        content: [
+          { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: '父项' }] }] },
+          { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: '子项' }] }] },
+        ],
+      }],
+    })
+    editor.commands.setTextSelection(findTextStart(editor, '子项'))
+
+    expect(pressKey(editor, 'Tab')).toBe(true)
+    expect(editor.state.doc.child(0).child(0).childCount).toBe(2)
+    expect(editor.state.doc.child(0).child(0).child(1).type.name).toBe('bulletList')
+    expect(editor.state.doc.textContent).toBe('父项子项')
+
+    editor.commands.setTextSelection(findTextStart(editor, '子项'))
+    expect(pressKey(editor, 'Shift-Tab')).toBe(true)
+    expect(editor.state.doc.child(0).childCount).toBe(2)
+    expect(editor.state.doc.child(0).child(1).textContent).toBe('子项')
+  })
+
+  it('splits a checked task item into a new unchecked item without losing text', () => {
+    const editor = createEditor({
+      type: 'doc',
+      content: [{
+        type: 'taskList',
+        content: [{
+          type: 'taskItem',
+          attrs: { checked: true },
+          content: [{ type: 'paragraph', content: [{ type: 'text', text: '完成的任务' }] }],
+        }],
+      }],
+    }, [TaskList, TaskItem.configure({ nested: true })])
+    editor.commands.setTextSelection(findTextStart(editor, '完成的任务') + '完成的任务'.length)
+
+    expect(pressKey(editor, 'Enter')).toBe(true)
+    const list = editor.state.doc.child(0)
+    expect(list.type.name).toBe('taskList')
+    expect(list.childCount).toBe(2)
+    expect(list.child(0).attrs.checked).toBe(true)
+    expect(list.child(1).attrs.checked).toBe(false)
+    expect(list.child(0).textContent).toBe('完成的任务')
+    expect(list.child(1).textContent).toBe('')
+  })
+
+  it('exits an empty final nested list item without removing its parent content', () => {
+    const editor = createEditor({
+      type: 'doc',
+      content: [{
+        type: 'bulletList',
+        content: [{
+          type: 'listItem',
+          content: [
+            { type: 'paragraph', content: [{ type: 'text', text: '父项' }] },
+            {
+              type: 'bulletList',
+              content: [{ type: 'listItem', content: [{ type: 'paragraph' }] }],
+            },
+          ],
+        }],
+      }],
+    })
+    editor.commands.setTextSelection(findEmptyParagraphCursor(editor))
+
+    expect(pressKey(editor, 'Enter')).toBe(true)
+    expect(editor.state.doc.textContent).toBe('父项')
+    expect(editor.state.doc.childCount).toBe(1)
+    expect(editor.state.doc.child(0).firstChild?.type.name).toBe('listItem')
+    expect(editor.state.doc.child(0).firstChild?.textContent).toBe('父项')
   })
 })

@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { Editor } from '@tiptap/core'
+import { Editor, type JSONContent } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 
 const editors: Editor[] = []
 
-function createEditor(content: Record<string, unknown>): Editor {
+function createEditor(content: JSONContent): Editor {
   const editor = new Editor({
     extensions: [StarterKit.configure({ codeBlock: { enableTabIndentation: false } })],
     content,
@@ -13,7 +13,7 @@ function createEditor(content: Record<string, unknown>): Editor {
   return editor
 }
 
-function codeDocument(text: string, withFollowingParagraph = false): Record<string, unknown> {
+function codeDocument(text: string, withFollowingParagraph = false): JSONContent {
   return {
     type: 'doc',
     content: [

@@ -405,9 +405,12 @@ onBeforeUnmount(() => {
   disposeCapture = null
   disposeDocumentsChanged?.()
   disposeDocumentsChanged = null
-  void documentStore.saveNow()
-  void documentStore.saveJournalNow()
-  documentStore.dispose()
+  // Flush before disposing: if a save is already in flight, a newer edit may
+  // still be queued behind it. Disposing synchronously would drop that payload.
+  void Promise.all([documentStore.saveNow(), documentStore.saveJournalNow()]).then(([documentSaved, journalSaved]) => {
+    if (documentSaved && journalSaved) documentStore.dispose()
+    // On failure keep the controller and its pending payload alive for retry.
+  })
 })
 </script>
 

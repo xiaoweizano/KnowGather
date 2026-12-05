@@ -815,3 +815,16 @@
 .shizhi-drag-handle svg {
   fill: currentColor;
 }
+
+
+/* Search hits stay visible while the query field owns keyboard focus. */
+.shizhi-editor .shizhi-find-match {
+  border-radius: 3px;
+  background: rgba(255, 215, 105, 0.42);
+  box-shadow: inset 0 -1px 0 rgba(173, 126, 28, 0.28);
+}
+
+.shizhi-editor .shizhi-find-match--active {
+  background: rgba(255, 190, 66, 0.62);
+  box-shadow: inset 0 0 0 1px rgba(177, 119, 18, 0.45);
+}

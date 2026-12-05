@@ -33,6 +33,7 @@ import { WikiLink, type WikiLinkTarget } from '../extensions/wikiLink'
 import { BlockReference, type BlockReferenceTarget } from '../extensions/blockReference'
 import { BlockEmbed } from '../extensions/blockEmbed'
 import { Footnote } from '../extensions/footnote'
+import { FindHighlights } from '../extensions/findHighlights'
 import { createDragHandlePlugin } from './dragHandle'
 import { translate } from '../../i18n'
 

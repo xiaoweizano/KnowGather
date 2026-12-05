@@ -4,6 +4,7 @@ import type { Editor } from '@tiptap/core'
 import AppIcon from '../../components/AppIcon.vue'
 import { useI18n } from '../../i18n/useI18n'
 import { collectTextSegments, findMatches, replaceMatches, type FindMatch } from '../core/findReplace'
+import { setFindHighlights } from '../extensions/findHighlights'
 
 /**
  * The find-and-replace bar over the editor canvas.
@@ -43,6 +44,7 @@ function refresh(): void {
     wholeWord: wholeWord.value,
   })
   if (activeIndex.value >= matches.value.length) activeIndex.value = 0
+  setFindHighlights(editor, matches.value, activeIndex.value)
 }
 
 /** Selects the active match and scrolls it into view. */
@@ -51,7 +53,9 @@ function focusActive(): void {
   const match = matches.value[activeIndex.value]
   // The editor can be destroyed while the bar is still mounted (navigation);
   // `commands` throws once that has happened.
-  if (!editor || editor.isDestroyed || !match) return
+  if (!editor || editor.isDestroyed) return
+  setFindHighlights(editor, matches.value, activeIndex.value)
+  if (!match) return
   editor.commands.setTextSelection({ from: match.from, to: match.to })
   editor.view.dispatch(editor.state.tr.scrollIntoView())
 }
@@ -90,12 +94,17 @@ function handleEditorUpdate(): void {
 
 let boundEditor: Editor | null = null
 function bindEditor(editor: Editor | null): void {
-  boundEditor?.off('update', handleEditorUpdate)
+  if (boundEditor && !boundEditor.isDestroyed) {
+    setFindHighlights(boundEditor, [], 0)
+    boundEditor.off('update', handleEditorUpdate)
+  }
   boundEditor = editor
   boundEditor?.on('update', handleEditorUpdate)
+  refresh()
 }
 
 function close(): void {
+  if (props.editor && !props.editor.isDestroyed) setFindHighlights(props.editor, [], 0)
   emit('close')
   // A destroyed editor throws from `commands`, so the focus is best-effort.
   if (props.editor && !props.editor.isDestroyed) props.editor.commands.focus()

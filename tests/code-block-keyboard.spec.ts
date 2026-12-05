@@ -103,7 +103,7 @@ describe('code block keyboard navigation', () => {
 
 
 describe('paragraph and list keyboard behavior', () => {
-  it('splits a paragraph with Enter, joins it with Backspace, and preserves undo/redo', () => {
+  it('splits a paragraph with Enter without changing its text', () => {
     const editor = createEditor({
       type: 'doc',
       content: [{ type: 'paragraph', content: [{ type: 'text', text: '第一段第二段' }] }],
@@ -114,8 +114,18 @@ describe('paragraph and list keyboard behavior', () => {
     expect(editor.state.doc.childCount).toBe(2)
     expect(editor.state.doc.child(0).textContent).toBe('第一段')
     expect(editor.state.doc.child(1).textContent).toBe('第二段')
+  })
 
+  it('joins adjacent paragraphs with Backspace and preserves undo/redo', () => {
+    const editor = createEditor({
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: '第一段' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: '第二段' }] },
+      ],
+    })
     editor.commands.setTextSelection(6)
+
     expect(pressKey(editor, 'Backspace')).toBe(true)
     expect(editor.state.doc.childCount).toBe(1)
     expect(editor.state.doc.child(0).textContent).toBe('第一段第二段')

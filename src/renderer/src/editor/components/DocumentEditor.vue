@@ -292,7 +292,6 @@ function handleFileDrop(event: DragEvent, view: EditorView): boolean {
   return true
 }
 
-/** Images copied from another app arrive as clipboard files, not text. */
 /** Handle VS Code's private clipboard format before its built-in plugin parses it. */
 function handleVscodeCodePaste(view: EditorView, event: ClipboardEvent): boolean {
   const payload = readVscodeCodeClipboard(event.clipboardData)
@@ -316,6 +315,7 @@ function handleVscodeCodePaste(view: EditorView, event: ClipboardEvent): boolean
   return true
 }
 
+/** Images copied from another app arrive as clipboard files, not text. */
 function handleFilePaste(event: ClipboardEvent): boolean {
   const files = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith('image/'))
   if (!files.length) return false

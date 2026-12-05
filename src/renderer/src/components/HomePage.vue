@@ -838,15 +838,15 @@ function journalDate(value: string): string {
 .room-star-light { position: absolute; top: 40px; left: 52px; color: #d7b86c; font-size: 9px; text-shadow: 0 0 7px #e9d48a; }
 .room-garland { position: absolute; top: 2px; left: 43px; color: #c4a7e8; font-size: 6px; letter-spacing: 1px; }
 /* A formed personality leaves a small, persistent signature in the room. */
-.room-personality-detail { position: absolute; z-index: 1; top: 43px; right: 13px; display: grid; width: 15px; height: 15px; place-items: center; border: 1px solid transparent; border-radius: 6px; font-size: 12px; line-height: 1; opacity: .9; pointer-events: none; transition: color 400ms ease, background 400ms ease, border-color 400ms ease, box-shadow 400ms ease; }
+.room-personality-detail { position: absolute; z-index: 1; top: 69px; right: 14px; display: grid; width: 15px; height: 15px; place-items: center; border: 1px solid transparent; border-radius: 6px; font-size: 12px; line-height: 1; opacity: .9; pointer-events: none; transition: color 400ms ease, background 400ms ease, border-color 400ms ease, box-shadow 400ms ease; }
 .room-personality-detail.detail-pet { color: #c879a0; background: #f6dce8a8; border-color: #e9b9d0; box-shadow: 0 0 8px #e9b9d044; }
 .room-personality-detail.detail-focus { color: #7186bd; background: #e3e9f8b8; border-color: #b9c7e8; box-shadow: 0 0 7px #9baee044; }
 .room-personality-detail.detail-rest { color: #8b82b7; background: #ece9f8b8; border-color: #d0c9e9; box-shadow: 0 0 8px #c5bce844; }
 .room-personality-detail.detail-encourage { color: #659b78; background: #e2f1e4b8; border-color: #b9dcbf; box-shadow: 0 0 8px #a9d6ae55; }
 .room-personality-detail.detail-celebrate { color: #b58a42; background: #f8efd6c7; border-color: #ead49b; box-shadow: 0 0 9px #e8ce8b66; }
-.home-companion-art.personality-pet .home-companion-room { background-image: radial-gradient(ellipse at 82% 44%, #f3dce855, transparent 34%); }
+.home-companion-art.personality-pet .room-picture { color: #c879a0; text-shadow: 0 0 5px #e9b9d088; }
 .home-companion-art.personality-focus .room-desk { box-shadow: 0 0 7px #9baee077; }
-.home-companion-art.personality-rest .home-companion-room { background-image: radial-gradient(ellipse at 82% 50%, #dcd7f055, transparent 38%); }
+.home-companion-art.personality-rest .room-bed { box-shadow: 0 0 8px #c5bce877, 0 3px 0 color-mix(in srgb, var(--accent) 12%, transparent); }
 .home-companion-art.personality-encourage .room-plant { filter: saturate(1.25) drop-shadow(0 0 4px #a9d6ae88); }
 .home-companion-art.personality-celebrate .room-star-light { text-shadow: 0 0 9px #f0d48b, 0 0 14px #f0d48b77; }
 .home-companion-art.weather-rainy .home-companion-room { background-image: linear-gradient(180deg, color-mix(in srgb, #8299bd 28%, var(--panel-bg)), color-mix(in srgb, #a5b2c8 12%, var(--panel-bg))); }

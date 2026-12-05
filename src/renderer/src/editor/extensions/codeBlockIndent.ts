@@ -3,6 +3,11 @@ import { TextSelection } from '@tiptap/pm/state'
 
 export const CODE_BLOCK_TAB_SIZE = 4
 
+/** IME candidate confirmation can arrive as Tab with isComposing or legacy keyCode 229. */
+export function isImeCompositionEvent(event: Pick<KeyboardEvent, 'isComposing' | 'keyCode'>): boolean {
+  return event.isComposing || event.keyCode === 229
+}
+
 interface TextEdit {
   from: number
   to: number
@@ -133,8 +138,8 @@ export const CodeBlockIndent = Extension.create({
 
   addKeyboardShortcuts() {
     return {
-      Tab: () => handleCodeBlockIndent(this.editor, 1),
-      'Shift-Tab': () => handleCodeBlockIndent(this.editor, -1),
+      Tab: ({ event }) => isImeCompositionEvent(event) ? false : handleCodeBlockIndent(this.editor, 1),
+      'Shift-Tab': ({ event }) => isImeCompositionEvent(event) ? false : handleCodeBlockIndent(this.editor, -1),
     }
   },
 })

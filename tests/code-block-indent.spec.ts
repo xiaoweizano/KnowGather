@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { CODE_BLOCK_TAB_SIZE, transformCodeIndent } from '../src/renderer/src/editor/extensions/codeBlockIndent'
+import { CODE_BLOCK_TAB_SIZE, isImeCompositionEvent, transformCodeIndent } from '../src/renderer/src/editor/extensions/codeBlockIndent'
 
 describe('code block indentation', () => {
+  it('does not treat IME candidate confirmation as a code indentation shortcut', () => {
+    expect(isImeCompositionEvent({ isComposing: true, keyCode: 9 })).toBe(true)
+    expect(isImeCompositionEvent({ isComposing: false, keyCode: 229 })).toBe(true)
+    expect(isImeCompositionEvent({ isComposing: false, keyCode: 9 })).toBe(false)
+  })
+
   it('inserts a tab stop at a caret without changing surrounding whitespace', () => {
     expect(transformCodeIndent('  value  ', 2, 2, 1)).toEqual({
       text: '      value  ',

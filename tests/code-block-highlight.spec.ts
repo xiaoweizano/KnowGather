@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { Schema } from '@tiptap/pm/model'
 import {
   MAX_HIGHLIGHTED_CODE_BLOCK_LENGTH,
   MAX_HIGHLIGHTED_DOCUMENT_CODE_LENGTH,
+  rangeTouchesCodeBlock,
 } from '../src/renderer/src/editor/extensions/codeBlock'
 
 describe('code block highlighting limits', () => {
@@ -13,5 +15,35 @@ describe('code block highlighting limits', () => {
   it('sets a finite document-wide highlighting budget', () => {
     expect(Number.isFinite(MAX_HIGHLIGHTED_DOCUMENT_CODE_LENGTH)).toBe(true)
     expect(MAX_HIGHLIGHTED_DOCUMENT_CODE_LENGTH).toBe(100_000)
+  })
+})
+
+describe('code block highlighting invalidation', () => {
+  const schema = new Schema({
+    nodes: {
+      doc: { content: 'block+' },
+      paragraph: { content: 'text*', group: 'block' },
+      codeBlock: { content: 'text*', group: 'block', code: true },
+      text: { group: 'inline' },
+    },
+  })
+
+  const doc = schema.node('doc', null, [
+    schema.node('paragraph', null, [schema.text('ordinary text')]),
+    schema.node('codeBlock', null, [schema.text('const value = 1')]),
+    schema.node('paragraph', null, [schema.text('more text')]),
+  ])
+
+  it('does not invalidate syntax decorations for edits in ordinary paragraphs', () => {
+    expect(rangeTouchesCodeBlock(doc, 2, 4)).toBe(false)
+    expect(rangeTouchesCodeBlock(doc, doc.content.size - 3, doc.content.size - 1)).toBe(false)
+  })
+
+  it('invalidates syntax decorations for edits inside code content', () => {
+    expect(rangeTouchesCodeBlock(doc, 18, 20)).toBe(true)
+  })
+
+  it('treats code block insertion and deletion boundaries conservatively', () => {
+    expect(rangeTouchesCodeBlock(doc, 15, 15)).toBe(true)
   })
 })

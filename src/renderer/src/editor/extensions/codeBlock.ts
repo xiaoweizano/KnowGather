@@ -20,10 +20,9 @@ export const MAX_HIGHLIGHTED_DOCUMENT_CODE_LENGTH = 100_000
  * export and PDF. Colour is purely view state that the document never stores —
  * which also means a highlighted block round-trips to the same JSON.
  *
- * Decorations are rebuilt when the document changes. Tokenizing a few hundred
- * kilobytes per keystroke costs a couple of milliseconds, and an incremental
- * version would have to track mapped ranges for every edit, which is a lot of
- * machinery for a decorative feature.
+ * Existing decorations are mapped through ordinary document edits. Syntax is
+ * retokenized only when a changed range touches a code block; edits elsewhere
+ * therefore avoid rescanning every code block on each keystroke.
  */
 export const CodeHighlight = Extension.create({
   name: 'codeHighlight',
@@ -34,8 +33,13 @@ export const CodeHighlight = Extension.create({
         key: PLUGIN_KEY,
         state: {
           init: (_config, state) => buildDecorations(state.doc),
-          apply: (transaction, previous) =>
-            transaction.docChanged ? buildDecorations(transaction.doc) : previous,
+          apply: (transaction, previous, oldState) => {
+            if (!transaction.docChanged) return previous
+            if (!transaction.mapping.maps.length || mappingTouchesCodeBlock(transaction, oldState.doc)) {
+              return buildDecorations(transaction.doc)
+            }
+            return previous.map(transaction.mapping, transaction.doc)
+          },
         },
         props: {
           decorations(state) {
@@ -46,6 +50,39 @@ export const CodeHighlight = Extension.create({
     ]
   },
 })
+
+function mappingTouchesCodeBlock(
+  transaction: import('@tiptap/pm/state').Transaction,
+  oldDoc: ProseMirrorNode,
+): boolean {
+  let touchesCodeBlock = false
+  // Mapping.forEach reports ranges in the original and final document spaces,
+  // even when a transaction contains multiple steps.
+  transaction.mapping.forEach((oldStart, oldEnd, newStart, newEnd) => {
+    if (touchesCodeBlock || rangeTouchesCodeBlock(oldDoc, oldStart, oldEnd)) {
+      touchesCodeBlock = true
+      return
+    }
+    if (rangeTouchesCodeBlock(transaction.doc, newStart, newEnd)) {
+      touchesCodeBlock = true
+    }
+  })
+  return touchesCodeBlock
+}
+
+/** Includes zero-width insertions at a code block boundary for safe rebuilding. */
+export function rangeTouchesCodeBlock(doc: ProseMirrorNode, from: number, to: number): boolean {
+  let found = false
+  doc.descendants((node, pos) => {
+    if (node.type.name !== 'codeBlock') return
+    const end = pos + node.nodeSize
+    if (from <= end && to >= pos) {
+      found = true
+      return false
+    }
+  })
+  return found
+}
 
 function buildDecorations(doc: ProseMirrorNode): DecorationSet {
   const decorations: Decoration[] = []

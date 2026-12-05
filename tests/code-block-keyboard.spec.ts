@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { Editor, type JSONContent } from '@tiptap/core'
+import { Editor, type Extension, type JSONContent } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
 
 const editors: Editor[] = []
 
-function createEditor(content: JSONContent, extraExtensions: Editor['extensionManager']['extensions'] = []): Editor {
+function createEditor(content: JSONContent, extraExtensions: Extension[] = []): Editor {
   const editor = new Editor({
     extensions: [StarterKit.configure({ codeBlock: { enableTabIndentation: false } }), ...extraExtensions],
     content,
@@ -239,7 +239,7 @@ describe('nested and task list keyboard behavior', () => {
     expect(list.child(1).textContent).toBe('')
   })
 
-  it('exits an empty final nested list item without removing its parent content', () => {
+  it('lifts a nested item with Backspace at its start without losing content', () => {
     const editor = createEditor({
       type: 'doc',
       content: [{
@@ -250,18 +250,18 @@ describe('nested and task list keyboard behavior', () => {
             { type: 'paragraph', content: [{ type: 'text', text: '父项' }] },
             {
               type: 'bulletList',
-              content: [{ type: 'listItem', content: [{ type: 'paragraph' }] }],
+              content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: '子项' }] }] }],
             },
           ],
         }],
       }],
     })
-    editor.commands.setTextSelection(findEmptyParagraphCursor(editor))
+    editor.commands.setTextSelection(findTextStart(editor, '子项'))
 
-    expect(pressKey(editor, 'Enter')).toBe(true)
-    expect(editor.state.doc.textContent).toBe('父项')
-    expect(editor.state.doc.childCount).toBe(1)
-    expect(editor.state.doc.child(0).firstChild?.type.name).toBe('listItem')
-    expect(editor.state.doc.child(0).firstChild?.textContent).toBe('父项')
+    expect(pressKey(editor, 'Backspace')).toBe(true)
+    expect(editor.state.doc.textContent).toBe('父项子项')
+    expect(editor.state.doc.child(0).childCount).toBe(2)
+    expect(editor.state.doc.child(0).child(1).textContent).toBe('子项')
+    expect(editor.state.doc.child(0).child(1).type.name).toBe('listItem')
   })
 })

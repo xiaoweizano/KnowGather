@@ -85,7 +85,10 @@ export class AutoSaveController<TPayload extends { revision: number } = { revisi
         this.pending ??= payload
         this.setState({
           phase: 'error',
-          revision: payload.revision,
+          // If newer edits arrived during this write, keep the visible revision
+          // aligned with the payload retained for retry rather than the stale
+          // revision that just failed.
+          revision: this.pending?.revision ?? payload.revision,
           error: error instanceof Error ? error.message : '保存失败，请重试',
         })
         return false

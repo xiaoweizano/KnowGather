@@ -127,6 +127,8 @@ describe('AutoSaveController concurrent failure recovery', () => {
 
     await expect(firstFlush).resolves.toBe(false)
     expect(controller.snapshot.phase).toBe('error')
+    expect(controller.snapshot.revision).toBe(11)
+    expect(controller.snapshot.savedRevision).toBe(0)
 
     // Retrying must persist revision 11, not replay stale revision 10.
     await expect(controller.retry()).resolves.toBe(true)

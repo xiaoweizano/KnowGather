@@ -84,6 +84,21 @@ describe('growing a table', () => {
     expect(dims(editor)).toEqual({ rows: 3, columns: 2 })
   })
 
+  it('keeps table growth as its own undo event between typing bursts', () => {
+    const editor = createEditor()
+    editor.commands.setTextSelection(1)
+    editor.commands.insertContent('甲')
+    expect(appendTableRow(editor)).toBe(true)
+    expect(dims(editor)).toEqual({ rows: 3, columns: 2 })
+    editor.commands.insertContent('乙')
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.textContent).not.toContain('乙')
+    expect(editor.commands.undo()).toBe(true)
+    expect(dims(editor)).toEqual({ rows: 2, columns: 2 })
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.textContent).not.toContain('甲')
+  })
+
   it('appends a column to the right of the last one', () => {
     const editor = createEditor()
     selectCell(editor, 0, 0)

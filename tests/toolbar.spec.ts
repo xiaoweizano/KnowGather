@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
 import { createEditorExtensions } from '../src/renderer/src/editor/core/extensions'
-import { applyFormatSnapshot, captureFormatSnapshot, canRunEditorCommand, isEditorCommandActive, runEditorCommand, setEditorFontSize, setEditorHighlight, setEditorLineHeight, setEditorTextColor } from '../src/renderer/src/editor/core/editorCommands'
+import { applyEditorLink, applyFormatSnapshot, captureFormatSnapshot, canRunEditorCommand, isEditorCommandActive, runEditorCommand, setEditorFontSize, setEditorHighlight, setEditorLineHeight, setEditorTextColor } from '../src/renderer/src/editor/core/editorCommands'
 import { MAX_BLOCK_INDENT, blockIndentAttributes, blockLineHeightAttributes, normalizeBlockIndent, normalizeBlockLineHeight } from '../src/renderer/src/editor/extensions/blockFormat'
 import { computeToolbarLayout, type ToolbarLayoutItem } from '../src/renderer/src/editor/core/toolbarLayout'
 import { ALIGN_ITEMS, INSERT_GROUP, INSERT_MENU_ITEMS, LIST_ITEMS, MORE_TOOLBAR_ITEMS, TEXT_GROUP, TEXT_STYLE_MENU } from '../src/renderer/src/editor/core/toolbarConfig'
@@ -101,6 +101,24 @@ describe('formatting commands', () => {
     expect(setEditorLineHeight(lineHeight, '2')).toBe(true)
     expect(lineHeight.commands.undo()).toBe(true)
     expect(lineHeight.getJSON().content?.[0]?.attrs?.lineHeight).toBeNull()
+  })
+
+  it('keeps link editing separate from surrounding typing in undo history', () => {
+    const editor = createEditor('')
+    editor.commands.insertContent('甲')
+    editor.commands.setTextSelection({ from: 1, to: 2 })
+    expect(applyEditorLink(editor, '链接', 'example.com')).toBe(true)
+    expect(editor.state.doc.textContent).toBe('链接')
+
+    editor.commands.setTextSelection(3)
+    editor.commands.insertContent('乙')
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.textContent).toBe('链接')
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.textContent).toBe('链接')
+    expect(editor.state.doc.rangeHasMark(1, 3, editor.schema.marks.link)).toBe(false)
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.textContent).toBe('')
   })
 
   it('switches block types and list structures predictably', () => {

@@ -160,6 +160,10 @@ export function getActiveLinkRange(editor: Editor): LinkRange | null {
  * removes the link without touching the text.
  */
 export function applyEditorLink(editor: Editor, text: string, rawHref: string): boolean {
+  return withHistoryBoundary(editor, () => applyEditorLinkWithinBoundary(editor, text, rawHref))
+}
+
+function applyEditorLinkWithinBoundary(editor: Editor, text: string, rawHref: string): boolean {
   const href = normalizeLinkHref(rawHref)
   if (editor.isActive('link')) editor.chain().extendMarkRange('link').run()
   if (!href) return editor.chain().extendMarkRange('link').unsetLink().run()

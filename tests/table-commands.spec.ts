@@ -173,6 +173,54 @@ describe('deleting an empty table', () => {
     expect(names).not.toContain('table')
   })
 
+  it('preserves a table containing whitespace-only text', () => {
+    const editor = new Editor({
+      extensions: createEditorExtensions(),
+      content: {
+        type: 'doc',
+        content: [{
+          type: 'table',
+          content: [{
+            type: 'tableRow',
+            content: [{
+              type: 'tableCell',
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: '   ' }] }],
+            }],
+          }],
+        }],
+      },
+    })
+    editors.push(editor)
+    const table = editor.state.doc.child(0)
+    expect(deleteEmptyTableOnBackspace(editor)).toBe(false)
+    expect(table.type.name).toBe('table')
+  })
+
+  it('preserves a table containing a non-text block', () => {
+    const editor = new Editor({
+      extensions: createEditorExtensions(),
+      content: {
+        type: 'doc',
+        content: [{
+          type: 'table',
+          content: [{
+            type: 'tableRow',
+            content: [{
+              type: 'tableCell',
+              content: [{ type: 'horizontalRule' }],
+            }],
+          }],
+        }],
+      },
+    })
+    editors.push(editor)
+    const table = editor.state.doc.child(0)
+    // Place the caret in the empty paragraph generated around the block.
+    editor.commands.setTextSelection(2)
+    expect(deleteEmptyTableOnBackspace(editor)).toBe(false)
+    expect(table.type.name).toBe('table')
+  })
+
   it('leaves a table with text alone', () => {
     const editor = createEditor()
     let found = null as ReturnType<typeof findTableAtSelection>

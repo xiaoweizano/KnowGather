@@ -118,10 +118,21 @@ export function appendTableColumn(editor: Editor, element: Element | null = null
 /** True when every cell of the table holds nothing but an empty paragraph. */
 export function isTableEmpty(node: ProseMirrorNode): boolean {
   let empty = true
+  const structuralNodes = new Set(['tableRow', 'tableCell', 'tableHeader', 'paragraph'])
   node.descendants((child) => {
     if (!empty) return false
-    if (child.isText && child.text && child.text.trim().length > 0) empty = false
-    if (child.type.name === 'image' || child.type.name === 'attachment') empty = false
+
+    // Whitespace is still user-authored content. More importantly, don't
+    // mistake custom block nodes (math, callouts, embeds, rules, etc.) for an
+    // empty cell just because they don't contain text or image nodes.
+    if (child.isText && (child.text?.length ?? 0) > 0) {
+      empty = false
+      return false
+    }
+    if (!structuralNodes.has(child.type.name)) {
+      empty = false
+      return false
+    }
     return true
   })
   return empty

@@ -107,6 +107,17 @@ const companionStage = computed(() => ui.companionLevel >= 5
       ? t('home.mascot.stage2')
       : t('home.mascot.stage1'))
 
+const companionPersonality = computed(() => {
+  const action = ui.favoriteCompanionInteraction
+  if (!action || ui.companionInteractionCounts[action] < 3) return null
+  return action
+})
+
+const companionPersonalityLabel = computed(() => {
+  const personality = companionPersonality.value
+  return personality ? t(`home.mascot.personality.${personality}` as 'home.mascot.personality.pet' | 'home.mascot.personality.focus' | 'home.mascot.personality.rest' | 'home.mascot.personality.encourage' | 'home.mascot.personality.celebrate') : ''
+})
+
 const favoriteInteractionLabel = computed(() => {
   const action = ui.favoriteCompanionInteraction
   if (!action) return ''
@@ -217,7 +228,16 @@ function scheduleAmbientBeat(): void {
       if (ui.companionLevel >= 2 && dayPhase.value !== 'night' && roomWeather.value !== 'rainy') candidates.push('watering')
       if (ui.companionLevel >= 3 && dayPhase.value !== 'night') candidates.push('drawing')
       const alternatives = candidates.filter((candidate) => candidate !== lastAutonomousActivity)
-      const activity = alternatives[Math.floor(Math.random() * alternatives.length)] ?? candidates[0]
+      const personalityActivities: Record<NonNullable<typeof companionPersonality.value>, string[]> = {
+        pet: ['watering', 'reading'],
+        focus: ['reading', 'drawing'],
+        rest: ['reading', 'stargazing'],
+        encourage: ['drawing', 'watering'],
+        celebrate: ['watering', 'stargazing'],
+      }
+      const preferred = alternatives.filter((candidate) => personalityActivities[companionPersonality.value ?? 'pet'].includes(candidate))
+      const pool = companionPersonality.value && preferred.length && Math.random() < 0.65 ? preferred : alternatives
+      const activity = pool[Math.floor(Math.random() * pool.length)] ?? candidates[0]
       lastAutonomousActivity = activity
       if (activity === 'watering' || activity === 'reading' || activity === 'stargazing') {
         ui.recordCompanionRoomActivity(activity)
@@ -465,6 +485,8 @@ function journalDate(value: string): string {
               <small>{{ t('home.mascot.room.readingMemory', { count: ui.companionReadingCount }) }}</small>
               <small>{{ t('home.mascot.room.stargazingMemory', { count: ui.companionStargazingCount }) }}</small>
               <small v-if="favoriteInteractionLabel">{{ favoriteInteractionLabel }}</small>
+              <small v-if="companionPersonalityLabel">{{ t('home.mascot.room.personalityLabel', { personality: companionPersonalityLabel }) }}</small>
+              <small v-else-if="ui.favoriteCompanionInteraction">{{ t('home.mascot.room.personalityGrowing') }}</small>
               <small>{{ t('home.mascot.room.collectionUnlocks') }}</small>
             </div>
           </div>

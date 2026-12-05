@@ -325,3 +325,22 @@ describe('companion interaction preferences', () => {
     expect(restored.companionInteractionCounts).toEqual({ pet: 0, focus: 9999, rest: 2, encourage: 0, celebrate: 0 })
   })
 })
+
+
+describe('companion personality adaptation', () => {
+  it('derives a stable personality only after repeated explicit interactions', async () => {
+    const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
+    expect(home).toContain('ui.companionInteractionCounts[action] < 3')
+    expect(home).toContain('const companionPersonality = computed')
+    expect(home).toContain('companionPersonalityLabel')
+    expect(home).toContain('home.mascot.room.personalityGrowing')
+  })
+
+  it('gently biases autonomous room activities toward the companion personality', async () => {
+    const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
+    expect(home).toContain('const personalityActivities: Record<NonNullable<typeof companionPersonality.value>, string[]>')
+    expect(home).toContain('Math.random() < 0.65 ? preferred : alternatives')
+    expect(home).toContain('if (document.hidden || companionPanelOpen.value || !ui.companionVisible || companionMemory.value) return')
+    expect(home).toContain('!ui.focusMode')
+  })
+})

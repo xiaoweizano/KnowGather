@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, watchEffect } from 'vue'
 import { Editor } from '@tiptap/core'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
 import { TextSelection } from '@tiptap/pm/state'
 import type { TiptapDocument } from '../../../../shared/document'
@@ -55,7 +56,7 @@ const blockPickerMode = ref<'link' | 'embed'>('link')
 const footnoteEdit = ref<{ id: string | null; text: string } | null>(null)
 const ui = useUiStore()
 const { t, locale } = useI18n()
-let lastSerializedContent = ''
+let lastPublishedDocument: ProseMirrorNode | null = null
 let pendingCompositionUpdate = false
 
 onMounted(async () => {

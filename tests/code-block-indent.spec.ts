@@ -50,6 +50,14 @@ describe('code block indentation', () => {
     })
   })
 
+  it('outdents leading spaces even when the caret is at column zero', () => {
+    expect(transformCodeIndent('    value', 0, 0, -1)).toEqual({
+      text: 'value',
+      from: 0,
+      to: 0,
+    })
+  })
+
   it('uses a four-space tab stop', () => {
     expect(CODE_BLOCK_TAB_SIZE).toBe(4)
   })

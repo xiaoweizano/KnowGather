@@ -34,12 +34,12 @@ export function transformCodeIndent(
     }
 
     const lineStart = text.lastIndexOf('\n', safeFrom - 1) + 1
-    const prefix = text.slice(lineStart, safeFrom)
-    const removeLength = prefix.endsWith('\t')
+    const line = text.slice(lineStart)
+    const removeLength = line.startsWith('\t')
       ? 1
-      : Math.min(tabSize, prefix.match(/ *$/)?.[0].length ?? 0)
+      : Math.min(tabSize, line.match(/^ */)?.[0].length ?? 0)
     if (!removeLength) return { text, from: safeFrom, to: safeTo }
-    const edit = { from: safeFrom - removeLength, to: safeFrom, insert: '' }
+    const edit = { from: lineStart, to: lineStart + removeLength, insert: '' }
     const next = applyEdits(text, [edit])
     const cursor = mapPosition(safeFrom, [edit], 1)
     return { text: next, from: cursor, to: cursor }

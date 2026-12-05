@@ -2,10 +2,12 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, watchEffect } from 'vue'
 import { Editor } from '@tiptap/core'
 import type { EditorView } from '@tiptap/pm/view'
+import { TextSelection } from '@tiptap/pm/state'
 import type { TiptapDocument } from '../../../../shared/document'
 import { createEditorExtensions } from '../core/extensions'
 import { createRichBlockViews, RICH_NODE_NAMES } from '../core/richBlockNodeViews'
 import { sanitizeClipboardHtml } from '../core/clipboardSanitizer'
+import { readVscodeCodeClipboard } from '../core/vscodeClipboard'
 import { detectSlashTrigger, type SlashMenuItem, type SlashTrigger } from '../core/overlayModel'
 import { detectWikiLinkTrigger, type WikiLinkTrigger, type WikiTarget } from '../core/wikiLinkMenuModel'
 import { insertRichContent, isRichSlashAction, richSlashContent } from '../core/slashInsert'
@@ -83,7 +85,7 @@ onMounted(async () => {
     editorProps: {
       transformPastedHTML: (html) => sanitizeClipboardHtml(html),
       handleDrop: (view, event) => handleFileDrop(event, view),
-      handlePaste: (_view, event) => handleFilePaste(event),
+      handlePaste: (view, event) => handleVscodeCodePaste(view, event) || handleFilePaste(event),
       attributes: {
         class: composeEditorClasses(),
         role: 'textbox',
@@ -291,6 +293,29 @@ function handleFileDrop(event: DragEvent, view: EditorView): boolean {
 }
 
 /** Images copied from another app arrive as clipboard files, not text. */
+/** Handle VS Code's private clipboard format before its built-in plugin parses it. */
+function handleVscodeCodePaste(view: EditorView, event: ClipboardEvent): boolean {
+  const payload = readVscodeCodeClipboard(event.clipboardData)
+  if (!payload) return false
+
+  const codeBlock = view.state.schema.nodes.codeBlock
+  if (!codeBlock) return false
+
+  const textNode = view.state.schema.text(payload.text)
+  const transaction = view.state.tr.replaceSelectionWith(
+    codeBlock.create({ language: payload.language }, textNode),
+  )
+  if (transaction.selection.$from.parent.type !== codeBlock) {
+    transaction.setSelection(TextSelection.near(
+      transaction.doc.resolve(Math.max(0, transaction.selection.from - 2)),
+    ))
+  }
+  transaction.setMeta('paste', true)
+  event.preventDefault()
+  view.dispatch(transaction)
+  return true
+}
+
 function handleFilePaste(event: ClipboardEvent): boolean {
   const files = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith('image/'))
   if (!files.length) return false

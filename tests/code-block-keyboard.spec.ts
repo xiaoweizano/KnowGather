@@ -140,7 +140,7 @@ describe('paragraph and list keyboard behavior', () => {
         ],
       }],
     })
-    editor.commands.setTextSelection(1 + 8 + 2)
+    editor.commands.setTextSelection(1 + 9 + 2)
 
     expect(pressKey(editor, 'Enter')).toBe(true)
     expect(editor.state.doc.childCount).toBe(2)

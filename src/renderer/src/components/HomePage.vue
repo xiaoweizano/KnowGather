@@ -473,7 +473,7 @@ function journalDate(value: string): string {
               <span class="sr-only">{{ t('home.mascot.room.focus') }}</span>
             </button>
             <button type="button" class="home-companion-avatar" :aria-expanded="companionPanelOpen" :aria-label="t('home.mascot.interact')" @click="toggleCompanionPanel">
-              <ShizhiMascot compact :variant="ui.companionStyle" :src="ui.customCompanionUrl" :mood="mascotMood" :reaction="companionInteraction" :reaction-key="companionReactionKey" />
+              <ShizhiMascot compact :variant="ui.companionStyle" :src="ui.customCompanionUrl" :mood="mascotMood" :reaction="companionInteraction" :reaction-key="companionReactionKey" :personality="companionPersonality ?? undefined" />
               <span v-if="ui.companionAccessory !== 'none'" :key="companionReactionKey" class="home-companion-accessory is-reacting" :class="`accessory-${ui.companionAccessory}`" aria-hidden="true">{{ wardrobeItems.find((item) => item.value === ui.companionAccessory)?.symbol }}</span>
               <span class="home-companion-sparkle sparkle-one" aria-hidden="true">✦</span>
               <span class="home-companion-sparkle sparkle-two" aria-hidden="true">✧</span>

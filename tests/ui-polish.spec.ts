@@ -348,6 +348,18 @@ describe('companion personality adaptation', () => {
     expect(home).toContain('[data-motion="off"] .room-personality-detail')
     expect(home).toContain('@media (prefers-reduced-motion: reduce)')
   })
+  it('passes the formed personality into the mascot and gives each signature action a distinct flourish', async () => {
+    const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
+    const mascot = await readFile(new URL('../src/renderer/src/components/ShizhiMascot.vue', import.meta.url), 'utf8')
+    expect(home).toContain(':personality="companionPersonality ?? undefined"')
+    expect(mascot).toContain("personality?: 'pet' | 'focus' | 'rest' | 'encourage' | 'celebrate'")
+    for (const personality of ['pet', 'focus', 'rest', 'encourage', 'celebrate']) {
+      expect(mascot).toContain('.shizhi-mascot.personality-' + personality + '.reaction-' + personality)
+      expect(mascot).toContain('@keyframes mascot-personality-' + personality)
+    }
+    expect(mascot).toContain(':global(html[data-motion="off"]) .shizhi-mascot')
+    expect(mascot).toContain('@media (prefers-reduced-motion: reduce)')
+  })
   it('gently biases autonomous room activities toward the companion personality', async () => {
     const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
     expect(home).toContain('const personalityActivities: Record<NonNullable<typeof companionPersonality.value>, string[]>')

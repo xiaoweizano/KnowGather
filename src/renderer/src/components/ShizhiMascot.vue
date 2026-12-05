@@ -39,6 +39,8 @@ const props = withDefaults(defineProps<{
   src?: string
   mood?: 'idle' | 'happy' | 'curious' | 'thinking' | 'sleepy'
   reaction?: 'idle' | 'pet' | 'focus' | 'rest' | 'encourage' | 'celebrate'
+  /** Formed interaction personality, used for subtle signature reactions. */
+  personality?: 'pet' | 'focus' | 'rest' | 'encourage' | 'celebrate'
   /** Increment to play a one-shot reaction when an interaction occurs. */
   reactionKey?: number
   /** Backward-compatible alias for a celebration reaction. */
@@ -141,7 +143,7 @@ const source = computed(() => {
   <img
     ref="mascotElement"
     class="shizhi-mascot"
-    :class="{ 'is-compact': compact, 'is-custom': variant === 'custom', 'is-happy': happy, 'is-visible': visible, [`mood-${mood}`]: !happy && !activeReaction, [`reaction-${activeReaction}`]: Boolean(activeReaction) }"
+    :class="{ 'is-compact': compact, 'is-custom': variant === 'custom', 'is-happy': happy, 'is-visible': visible, [`mood-${mood}`]: !happy && !activeReaction, [`reaction-${activeReaction}`]: Boolean(activeReaction), [`personality-${personality}`]: Boolean(personality) }"
     :src="source"
     :alt="label"
     :role="compact ? undefined : 'button'"
@@ -211,6 +213,13 @@ const source = computed(() => {
 .shizhi-mascot.reaction-celebrate {
   animation: mascot-celebrate 820ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+
+/* Each established personality adds one recognizable flourish to its signature action. */
+.shizhi-mascot.personality-pet.reaction-pet { animation-name: mascot-personality-pet; filter: drop-shadow(0 8px 10px #d98eae55); }
+.shizhi-mascot.personality-focus.reaction-focus { animation-name: mascot-personality-focus; filter: drop-shadow(0 8px 10px #8ea5d655); }
+.shizhi-mascot.personality-rest.reaction-rest { animation-name: mascot-personality-rest; filter: drop-shadow(0 8px 10px #aaa0d655); }
+.shizhi-mascot.personality-encourage.reaction-encourage { animation-name: mascot-personality-encourage; filter: drop-shadow(0 8px 10px #8fca9b66); }
+.shizhi-mascot.personality-celebrate.reaction-celebrate { animation-name: mascot-personality-celebrate; filter: drop-shadow(0 8px 12px #e2c16d77); }
 
 .shizhi-mascot.is-happy {
   animation: mascot-happy 620ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -296,6 +305,35 @@ const source = computed(() => {
   25% { transform: translateY(-12px) rotate(-9deg) scale(1.06); }
   50% { transform: translateY(0) rotate(8deg) scale(0.98); }
   75% { transform: translateY(-6px) rotate(-4deg) scale(1.025); }
+}
+
+@keyframes mascot-personality-pet {
+  0%, 100% { transform: rotate(0) translateY(0) scale(1); }
+  28% { transform: rotate(-10deg) translateY(-4px) scale(1.035); }
+  58% { transform: rotate(8deg) translateY(-1px) scale(1.015); }
+  82% { transform: rotate(-3deg) translateY(0) scale(1.005); }
+}
+@keyframes mascot-personality-focus {
+  0%, 100% { transform: translateY(0) rotate(0) scale(1); }
+  35% { transform: translateY(-3px) rotate(-4deg) scale(1.02); }
+  68% { transform: translateY(1px) rotate(1deg) scale(.99); }
+}
+@keyframes mascot-personality-rest {
+  0%, 100% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(4px) scale(.97); }
+  72% { transform: translateY(2px) scale(.985); }
+}
+@keyframes mascot-personality-encourage {
+  0%, 100% { transform: translateY(0) scale(1); }
+  30% { transform: translateY(-8px) scale(1.045); }
+  56% { transform: translateY(0) scale(.99); }
+  78% { transform: translateY(-4px) scale(1.02); }
+}
+@keyframes mascot-personality-celebrate {
+  0%, 100% { transform: translateY(0) rotate(0) scale(1); }
+  24% { transform: translateY(-14px) rotate(-11deg) scale(1.07); }
+  49% { transform: translateY(0) rotate(9deg) scale(.98); }
+  74% { transform: translateY(-7px) rotate(-5deg) scale(1.035); }
 }
 
 @keyframes mascot-curious {

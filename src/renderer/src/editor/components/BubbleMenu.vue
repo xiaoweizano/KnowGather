@@ -270,6 +270,7 @@ function removeActiveLink(): void {
         :key="action.command"
         type="button"
         :class="{ active: isActive(action.command) }"
+        :aria-pressed="isActive(action.command)"
         :aria-label="t(action.labelKey)"
         :title="t(action.labelKey)"
         @mousedown.prevent
@@ -278,13 +279,13 @@ function removeActiveLink(): void {
         <AppIcon :name="action.icon" :size="15" />
       </button>
       <span class="bubble-divider" />
-      <button ref="bubbleColorButton" type="button" :aria-label="t('editor.toolbar.color')" :title="t('editor.toolbar.color')" :class="{ active: panel === 'color' }" @mousedown.prevent @click="togglePanel('color')">
+      <button ref="bubbleColorButton" type="button" :aria-label="t('editor.toolbar.color')" :title="t('editor.toolbar.color')" :class="{ active: panel === 'color' }" :aria-pressed="panel === 'color'" @mousedown.prevent @click="togglePanel('color')">
         <AppIcon name="palette" :size="15" />
       </button>
-      <button ref="bubbleHighlightButton" type="button" :aria-label="t('editor.toolbar.highlight')" :title="t('editor.toolbar.highlight')" :class="{ active: panel === 'highlight' }" @mousedown.prevent @click="togglePanel('highlight')">
+      <button ref="bubbleHighlightButton" type="button" :aria-label="t('editor.toolbar.highlight')" :title="t('editor.toolbar.highlight')" :class="{ active: panel === 'highlight' }" :aria-pressed="panel === 'highlight'" @mousedown.prevent @click="togglePanel('highlight')">
         <span class="highlight-dot" />
       </button>
-      <button type="button" :aria-label="t('editor.link')" :title="t('editor.link')" :class="{ active: linkActive }" @mousedown.prevent @click="openLinkPanel">
+      <button type="button" :aria-label="t('editor.link')" :title="t('editor.link')" :class="{ active: linkActive }" :aria-pressed="linkActive" @mousedown.prevent @click="openLinkPanel">
         <AppIcon name="link" :size="15" />
       </button>
       <ColorPanel

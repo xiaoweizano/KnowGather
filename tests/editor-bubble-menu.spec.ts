@@ -15,3 +15,20 @@ describe('selection formatting menu', () => {
     expect(source).toContain('if (!props.editor.isEditable || props.composing) return false')
   })
 })
+
+
+describe('selection toolbar accessibility', () => {
+  it('exposes pressed state for active formatting and popover controls', async () => {
+    const source = await readFile(bubblePath, 'utf8')
+    expect(source).toContain(':aria-pressed="isActive(action.command)"')
+    expect(source).toContain(':aria-pressed="panel === \'color\'"')
+    expect(source).toContain(':aria-pressed="panel === \'highlight\'"')
+    expect(source).toContain(':aria-pressed="linkActive"')
+  })
+
+  it('keeps keyboard focus visible on floating toolbar controls', async () => {
+    const source = await readFile(bubblePath, 'utf8')
+    expect(source).toContain('.bubble-menu > button:focus-visible')
+    expect(source).toContain('outline-offset: 1px')
+  })
+})

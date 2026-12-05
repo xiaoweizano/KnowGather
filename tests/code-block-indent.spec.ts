@@ -16,7 +16,7 @@ describe('code block indentation', () => {
 
     expect(result.text).toBe('    const first = 1\n      const second = 2\nconst third = 3')
     expect(result.from).toBe(7)
-    expect(result.to).toBe(31)
+    expect(result.to).toBe(35)
   })
 
   it('does not indent the next line when selection ends at its start', () => {

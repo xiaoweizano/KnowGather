@@ -97,7 +97,7 @@ function renderBlock(node: TiptapNode, depth = 0): string {
       const code = node.content?.map((child) => child.text ?? '').join('') ?? ''
       const longestFence = Math.max(0, ...Array.from(code.matchAll(/`+/g), (match) => match[0].length))
       const fence = '`'.repeat(Math.max(3, longestFence + 1))
-      return `${fence}${language}\\n${code}\\n${fence}\\n\\n`
+      return `${fence}${language}\n${code}\n${fence}\n\n`
     }
     case 'horizontalRule':
       return '---\n\n'

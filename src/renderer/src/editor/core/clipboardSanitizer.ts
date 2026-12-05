@@ -74,11 +74,14 @@ function sanitizeWithoutDom(html: string): string {
 
 /** Keep only the language class understood by Tiptap's code-block parser. */
 function preserveCodeLanguageClass(html: string): string {
-  return html.replace(/<code\\b([^>]*)>/gi, (tag, rawAttributes: string) => {
-    const match = rawAttributes.match(/\\bclass\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))/i)
+  const withoutOtherClasses = html.replace(/<(?!code\b)([a-z][\w:-]*)\b([^>]*)>/gi, (_tag, name: string, attributes: string) => {
+    return `<${name}${attributes.replace(/\s+class\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s>]+)/i, '')}>`
+  })
+  return withoutOtherClasses.replace(/<code\b([^>]*)>/gi, (tag, rawAttributes: string) => {
+    const match = rawAttributes.match(/\bclass\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))/i)
     const classValue = match?.[1] ?? match?.[2] ?? match?.[3] ?? ''
-    const languageClass = classValue.split(/\\s+/).find((value) => /^language-[a-zA-Z0-9_+-]+$/.test(value))
-    const attributes = rawAttributes.replace(/\\s+class\\s*=\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s>]+)/i, '')
+    const languageClass = classValue.split(/\s+/).find((value) => /^language-[a-zA-Z0-9_+-]+$/.test(value))
+    const attributes = rawAttributes.replace(/\s+class\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s>]+)/i, '')
     return `<code${attributes}${languageClass ? ` class=\"${languageClass}\"` : ''}>`
   })
 }
@@ -99,7 +102,7 @@ function sanitizeTag(rawTag: string, rawName: string): string {
     const value = match[2] ?? match[3] ?? match[4] ?? ''
     if (namePart === 'class') {
       if (name === 'code') {
-        const languageClass = value.trim().split(/\\s+/).find((item) => /^language-[a-zA-Z0-9_+-]+$/.test(item))
+        const languageClass = value.trim().split(/\s+/).find((item) => /^language-[a-zA-Z0-9_+-]+$/.test(item))
         if (languageClass) attributes.push(`class=\"${languageClass}\"`)
       }
       continue

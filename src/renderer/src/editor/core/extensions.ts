@@ -28,6 +28,7 @@ import { BlockFormat } from '../extensions/blockFormat'
 import { CalloutBlock, Column, ColumnsBlock, DiagramBlock, MathBlock, ToggleBlock } from '../extensions/richBlocks'
 import { TableKeyboard } from '../extensions/tableKeyboard'
 import { CodeHighlight } from '../extensions/codeBlock'
+import { CodeBlockIndent } from '../extensions/codeBlockIndent'
 import { BlockIdentity } from '../extensions/blockIdentity'
 import { WikiLink, type WikiLinkTarget } from '../extensions/wikiLink'
 import { BlockReference, type BlockReferenceTarget } from '../extensions/blockReference'
@@ -80,6 +81,7 @@ export function createEditorExtensions(options: EditorFeatureOptions = {}) {
       link: false,
       underline: false,
       undoRedo: { depth: 200, newGroupDelay: 420 },
+      codeBlock: { enableTabIndentation: false },
     }),
     Underline,
     Link.configure({
@@ -120,6 +122,7 @@ export function createEditorExtensions(options: EditorFeatureOptions = {}) {
     Attachment,
     CharacterCount,
     CodeHighlight,
+    CodeBlockIndent,
     FindHighlights,
     FoldHeadings.configure({
       levels: foldHeadings ? [1, 2, 3, 4, 5, 6] : [],

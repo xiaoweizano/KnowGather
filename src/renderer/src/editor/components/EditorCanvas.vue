@@ -119,7 +119,7 @@ defineExpose({
 
 .editor-paper {
   position: relative;
-  width: min(1040px, calc(100% - 64px));
+  width: min(920px, calc(100% - 64px));
   min-height: 100%;
   margin: 0 auto;
   padding: 26px 0 160px;
@@ -137,15 +137,15 @@ defineExpose({
 }
 
 .content-wide .editor-paper {
-  width: min(1280px, calc(100% - 64px));
+  width: min(1200px, calc(100% - 64px));
 }
 
 .is-zoomed .editor-paper {
-  width: min(calc(1040px / var(--editor-zoom)), calc(100% - calc(64px / var(--editor-zoom))));
+  width: min(calc(920px / var(--editor-zoom)), calc(100% - calc(64px / var(--editor-zoom))));
 }
 
 .content-wide.is-zoomed .editor-paper {
-  width: min(calc(1280px / var(--editor-zoom)), calc(100% - calc(64px / var(--editor-zoom))));
+  width: min(calc(1200px / var(--editor-zoom)), calc(100% - calc(64px / var(--editor-zoom))));
 }
 
 @media (max-width: 1100px) {

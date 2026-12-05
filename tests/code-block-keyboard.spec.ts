@@ -44,18 +44,6 @@ function findTextStart(editor: Editor, text: string): number {
   return position
 }
 
-function findEmptyParagraphCursor(editor: Editor): number {
-  let position = -1
-  editor.state.doc.descendants((node, pos) => {
-    if (position < 0 && node.type.name === 'paragraph' && node.content.size === 0) {
-      position = pos + 1
-      return false
-    }
-    return position < 0
-  })
-  if (position < 0) throw new Error('Empty paragraph not found')
-  return position
-}
 
 function codeDocument(text: string, withFollowingParagraph = false): JSONContent {
   return {

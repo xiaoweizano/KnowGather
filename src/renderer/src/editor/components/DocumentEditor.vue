@@ -61,7 +61,6 @@ let pendingCompositionUpdate = false
 
 onMounted(async () => {
   if (!host.value) return
-  lastSerializedContent = JSON.stringify(props.content)
   const instance = new Editor({
     element: host.value,
     extensions: [
@@ -266,12 +265,14 @@ function selectSlashItem(item: SlashMenuItem): void {
 }
 
 function publishContent(currentEditor: Editor): void {
-  const json = currentEditor.getJSON() as TiptapDocument
-  const serialized = JSON.stringify(json)
-  if (serialized === lastSerializedContent) return
-  lastSerializedContent = serialized
-  emit('change', json)
-}
+  const document = currentEditor.state.doc
+  // ProseMirror documents are immutable: reference identity changes only when
+  // the document content changes. This avoids serializing the whole document
+  // just to suppress duplicate publishes from command handlers.
+  if (document === lastPublishedDocument) return
+  lastPublishedDocument = document
+  emit('change', currentEditor.getJSON() as TiptapDocument)
+}}
 
 /**
  * Handles files dropped onto the editor.

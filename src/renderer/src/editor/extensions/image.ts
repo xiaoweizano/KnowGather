@@ -34,8 +34,9 @@ export const ShizhiImage = Image.extend({
 }).configure({ inline: false, allowBase64: false })
 
 export function normalizeImageWidth(value: unknown): ImageWidth {
-  return value === '25' || value === '50' || value === '75' || value === '100'
-    ? value
+  const normalized = typeof value === 'number' ? String(value) : typeof value === 'string' ? value.trim() : ''
+  return normalized === '25' || normalized === '50' || normalized === '75' || normalized === '100'
+    ? normalized
     : '100'
 }
 

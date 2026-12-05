@@ -274,3 +274,48 @@ describe('deleting an empty table', () => {
     expect(deleteEmptyTableOnBackspace(editor)).toBe(false)
   })
 })
+
+
+describe('table undo and redo', () => {
+  it('restores the previous dimensions when an appended row is undone', () => {
+    const editor = createEditor()
+    selectCell(editor, 0, 0)
+
+    expect(appendTableRow(editor)).toBe(true)
+    expect(dims(editor)).toEqual({ rows: 3, columns: 2 })
+
+    expect(editor.commands.undo()).toBe(true)
+    expect(dims(editor)).toEqual({ rows: 2, columns: 2 })
+
+    expect(editor.commands.redo()).toBe(true)
+    expect(dims(editor)).toEqual({ rows: 3, columns: 2 })
+  })
+
+  it('restores a deleted empty table on undo and removes it again on redo', () => {
+    const editor = new Editor({
+      extensions: createEditorExtensions(),
+      content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '正文' }] }] },
+    })
+    editors.push(editor)
+    editor.commands.setTextSelection(2)
+    editor.commands.insertTable({ rows: 2, cols: 2, withHeaderRow: true })
+
+    let table: { node: ProseMirrorNode; pos: number } | null = null
+    editor.state.doc.descendants((node, pos) => {
+      if (table) return false
+      if (node.type.name === 'table') { table = { node, pos }; return false }
+      return true
+    })
+    expect(table).not.toBeNull()
+    editor.commands.setTextSelection(table!.pos + 3)
+
+    expect(deleteEmptyTableOnBackspace(editor)).toBe(true)
+    expect(editor.state.doc.content.content.some((node) => node.type.name === 'table')).toBe(false)
+
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.content.content.some((node) => node.type.name === 'table')).toBe(true)
+
+    expect(editor.commands.redo()).toBe(true)
+    expect(editor.state.doc.content.content.some((node) => node.type.name === 'table')).toBe(false)
+  })
+})

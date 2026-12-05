@@ -58,3 +58,36 @@ describe('image editing attributes', () => {
     expect(restored.getJSON().content?.[0]?.attrs).toMatchObject({ width: '25', align: 'left' })
   })
 })
+
+
+describe('image undo and redo', () => {
+  it('restores image attributes on undo and reapplies them on redo', () => {
+    const editor = createEditor()
+    editor.commands.setNodeSelection(0)
+
+    expect(editor.commands.updateAttributes('image', {
+      width: '50',
+      align: 'right',
+      alt: '待撤销的说明',
+    })).toBe(true)
+    expect(editor.getJSON().content?.[0]?.attrs).toMatchObject({
+      width: '50',
+      align: 'right',
+      alt: '待撤销的说明',
+    })
+
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.getJSON().content?.[0]?.attrs).toMatchObject({
+      width: '100',
+      align: 'center',
+      alt: '示例图片',
+    })
+
+    expect(editor.commands.redo()).toBe(true)
+    expect(editor.getJSON().content?.[0]?.attrs).toMatchObject({
+      width: '50',
+      align: 'right',
+      alt: '待撤销的说明',
+    })
+  })
+})

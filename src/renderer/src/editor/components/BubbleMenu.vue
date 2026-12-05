@@ -68,6 +68,8 @@ const markActions: ReadonlyArray<{ command: EditorCommand; labelKey: string; ico
   { command: 'underline', labelKey: 'editor.underline', icon: 'underline' },
   { command: 'strike', labelKey: 'editor.strike', icon: 'strike' },
   { command: 'code', labelKey: 'editor.code', icon: 'code' },
+  { command: 'subscript', labelKey: 'editor.subscript', icon: 'subscript' },
+  { command: 'superscript', labelKey: 'editor.superscript', icon: 'superscript' },
 ]
 
 function handleEditorEvent(): void {

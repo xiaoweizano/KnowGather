@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
 import { createEditorExtensions } from '../src/renderer/src/editor/core/extensions'
-import { applyFormatSnapshot, captureFormatSnapshot, canRunEditorCommand, isEditorCommandActive, runEditorCommand, setEditorLineHeight } from '../src/renderer/src/editor/core/editorCommands'
+import { applyFormatSnapshot, captureFormatSnapshot, canRunEditorCommand, isEditorCommandActive, runEditorCommand, setEditorFontSize, setEditorHighlight, setEditorLineHeight, setEditorTextColor } from '../src/renderer/src/editor/core/editorCommands'
 import { MAX_BLOCK_INDENT, blockIndentAttributes, blockLineHeightAttributes, normalizeBlockIndent, normalizeBlockLineHeight } from '../src/renderer/src/editor/extensions/blockFormat'
 import { computeToolbarLayout, type ToolbarLayoutItem } from '../src/renderer/src/editor/core/toolbarLayout'
 import { ALIGN_ITEMS, INSERT_GROUP, INSERT_MENU_ITEMS, LIST_ITEMS, MORE_TOOLBAR_ITEMS, TEXT_GROUP, TEXT_STYLE_MENU } from '../src/renderer/src/editor/core/toolbarConfig'
@@ -67,6 +67,40 @@ describe('formatting commands', () => {
 
     expect(editor.commands.undo()).toBe(true)
     expect(editor.state.doc.textContent).toBe('')
+  })
+
+  it('keeps colour, highlight, font size and line height in separate undo events', () => {
+    const editor = createEditor('')
+    editor.commands.insertContent('甲')
+    editor.commands.setTextSelection({ from: 1, to: 2 })
+    expect(setEditorTextColor(editor, '#d33a3a')).toBe(true)
+
+    editor.commands.setTextSelection(2)
+    editor.commands.insertContent('乙')
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.textContent).toBe('甲')
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.getAttributes('textStyle').color).toBeNull()
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.textContent).toBe('')
+
+    const highlighted = createEditor('丙')
+    highlighted.commands.setTextSelection({ from: 1, to: 2 })
+    expect(setEditorHighlight(highlighted, '#fff0a8')).toBe(true)
+    expect(highlighted.commands.undo()).toBe(true)
+    expect(highlighted.state.doc.rangeHasMark(1, 2, highlighted.schema.marks.highlight)).toBe(false)
+
+    const sized = createEditor('丁')
+    sized.commands.setTextSelection({ from: 1, to: 2 })
+    expect(setEditorFontSize(sized, '20px')).toBe(true)
+    expect(sized.commands.undo()).toBe(true)
+    expect(sized.getAttributes('textStyle').fontSize).toBeNull()
+
+    const lineHeight = createEditor('戊')
+    lineHeight.commands.setTextSelection(2)
+    expect(setEditorLineHeight(lineHeight, '2')).toBe(true)
+    expect(lineHeight.commands.undo()).toBe(true)
+    expect(lineHeight.getJSON().content?.[0]?.attrs?.lineHeight).toBeNull()
   })
 
   it('switches block types and list structures predictably', () => {

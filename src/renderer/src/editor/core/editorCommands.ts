@@ -15,18 +15,21 @@ const HEADING_LEVELS: Record<string, number> = {
   heading1: 1, heading2: 2, heading3: 3, heading4: 4, heading5: 5, heading6: 6,
 }
 
+function withHistoryBoundary<T>(editor: Editor, action: () => T): T {
+  // A deliberate formatting action must not merge with the typing before or
+  // after it. Keep the action itself as one undo event.
+  editor.view.dispatch(closeHistory(editor.state.tr))
+  try {
+    return action()
+  } finally {
+    editor.view.dispatch(closeHistory(editor.state.tr))
+  }
+}
+
 export function runEditorCommand(editor: Editor, command: EditorCommand): boolean {
-  // Formatting is an intentional editing action, not part of the surrounding
-  // typing burst. Close both sides so undo first reverses later typing, then
-  // the format change, then the earlier typing.
-  if (command !== 'undo' && command !== 'redo') {
-    editor.view.dispatch(closeHistory(editor.state.tr))
-  }
-  const applied = executeEditorCommand(editor, command)
-  if (command !== 'undo' && command !== 'redo') {
-    editor.view.dispatch(closeHistory(editor.state.tr))
-  }
-  return applied
+  return command === 'undo' || command === 'redo'
+    ? executeEditorCommand(editor, command)
+    : withHistoryBoundary(editor, () => executeEditorCommand(editor, command))
 }
 
 function executeEditorCommand(editor: Editor, command: EditorCommand): boolean {
@@ -180,22 +183,22 @@ export function applyEditorLink(editor: Editor, text: string, rawHref: string): 
 }
 
 export function setEditorTextColor(editor: Editor, color: string | null): boolean {
-  return color
+  return withHistoryBoundary(editor, () => color
     ? editor.chain().setColor(color).run()
-    : editor.chain().unsetColor().run()
+    : editor.chain().unsetColor().run())
 }
 
 export function setEditorHighlight(editor: Editor, color: string | null): boolean {
-  return color
+  return withHistoryBoundary(editor, () => color
     ? editor.chain().setHighlight({ color }).run()
-    : editor.chain().unsetHighlight().run()
+    : editor.chain().unsetHighlight().run())
 }
 
 /** Font sizes map onto the text style mark, so they compose with colours. */
 export function setEditorFontSize(editor: Editor, size: string | null): boolean {
-  return size
+  return withHistoryBoundary(editor, () => size
     ? editor.chain().setFontSize(size).run()
-    : editor.chain().unsetFontSize().run()
+    : editor.chain().unsetFontSize().run())
 }
 
 /* ------------------------------------------------------- block formatting */
@@ -216,7 +219,7 @@ export function changeBlockIndent(editor: Editor, delta: 1 | -1): boolean {
 /** Sets (or clears, with `null`) the line height of every selected block. */
 export function setEditorLineHeight(editor: Editor, value: string | null): boolean {
   const next = normalizeBlockLineHeight(value)
-  return applyBlockAttribute(editor, 'lineHeight', () => next)
+  return withHistoryBoundary(editor, () => applyBlockAttribute(editor, 'lineHeight', () => next))
 }
 
 /**
@@ -324,6 +327,7 @@ export function captureFormatSnapshot(editor: Editor): FormatSnapshot {
 
 /** Applies a captured snapshot to the current selection or caret. */
 export function applyFormatSnapshot(editor: Editor, snapshot: FormatSnapshot): boolean {
+  return withHistoryBoundary(editor, () => {
   let chain = editor.chain().focus()
   if (snapshot.block) {
     chain = snapshot.block.type === 'heading'
@@ -340,6 +344,7 @@ export function applyFormatSnapshot(editor: Editor, snapshot: FormatSnapshot): b
       : chain.setMark(mark.type, mark.attrs)
   }
   return chain.run()
+  })
 }
 
 export function isEditorCommandActive(editor: Editor, command: EditorCommand): boolean {

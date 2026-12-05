@@ -23,7 +23,6 @@ import {
 import {
   ALIGN_ITEMS,
   INDENT_ITEMS,
-  INSERT_GROUP,
   INSERT_MENU_ITEMS,
   LINE_HEIGHT_OPTIONS,
   LIST_ITEMS,
@@ -362,12 +361,6 @@ const linkAnchor = computed(() => (
       <button type="button" class="toolbar-button" :title="t('editor.toolbar.redo') + '  Ctrl+Shift+Z'" :aria-label="t('editor.toolbar.redo')" :disabled="!canRedo" @mousedown.prevent @click="props.editor && runEditorCommand(props.editor, 'redo')">
         <AppIcon name="redo" :size="19" />
       </button>
-      <button type="button" class="toolbar-button" :class="{ active: painter }" data-testid="editor-painter" :title="t('editor.toolbar.formatPainter')" :aria-label="t('editor.toolbar.formatPainter')" :aria-pressed="Boolean(painter)" @mousedown.prevent @click="togglePainter">
-        <AppIcon name="painter" :size="19" />
-      </button>
-      <button type="button" class="toolbar-button" :title="t('editor.clearFormatting')" :aria-label="t('editor.clearFormatting')" @mousedown.prevent @click="props.editor && runEditorCommand(props.editor, 'clearFormatting')">
-        <AppIcon name="eraser" :size="19" />
-      </button>
     </div>
 
     <!-- 3 · block style, size, text marks -->
@@ -465,12 +458,6 @@ const linkAnchor = computed(() => (
         <AppIcon name="checkSquare" :size="19" />
       </button>
 
-      <button type="button" class="toolbar-button" :title="tooltip(INDENT_ITEMS[0]!)" :aria-label="t('editor.indent')" @mousedown.prevent @click="runItem(INDENT_ITEMS[0]!)">
-        <AppIcon name="indentIncrease" :size="19" />
-      </button>
-      <button type="button" class="toolbar-button" :title="tooltip(INDENT_ITEMS[1]!)" :aria-label="t('editor.outdent')" @mousedown.prevent @click="runItem(INDENT_ITEMS[1]!)">
-        <AppIcon name="indentDecrease" :size="19" />
-      </button>
 
       <button ref="lineHeightButton" class="line-height-label" type="button" :class="{ active: openPanel === 'lineHeight' }" :aria-expanded="openPanel === 'lineHeight'" :title="t('editor.lineHeight')" @mousedown.prevent @click="togglePanel('lineHeight')">
         <span>{{ t('editor.lineHeight.short') }}</span>
@@ -497,13 +484,6 @@ const linkAnchor = computed(() => (
       </ToolbarPopover>
     </div>
 
-    <!-- 6 · block inserts -->
-    <div class="toolbar-group toolbar-group-insert">
-      <button v-for="item in INSERT_GROUP" :key="item.key" type="button" class="toolbar-button" :class="{ active: isItemActive(item) }" :title="t(item.labelKey)" :aria-label="t(item.labelKey)" @mousedown.prevent @click="runItem(item)">
-        <AppIcon :name="item.icon" :size="19" />
-      </button>
-    </div>
-
     <span class="toolbar-spacer" />
 
     <!-- 7 · media, outline, overflow -->
@@ -518,6 +498,10 @@ const linkAnchor = computed(() => (
         <AppIcon name="more" :size="19" />
       </button>
       <ToolbarPopover v-if="openPanel === 'more'" :anchor="moreButton" align="end" class="more-menu" role="menu">
+        <button type="button" role="menuitem" :class="{ active: Boolean(painter) }" :aria-pressed="Boolean(painter)" @mousedown.prevent @click="togglePainter">
+          <AppIcon name="painter" :size="17" />
+          <span>{{ t('editor.toolbar.formatPainter') }}</span>
+        </button>
         <button v-for="item in MORE_TOOLBAR_ITEMS" :key="item.key" type="button" role="menuitem" :class="{ active: isItemActive(item) }" :disabled="isItemDisabled(item)" @mousedown.prevent @click="runItem(item)">
           <AppIcon :name="item.icon" :size="17" />
           <span>{{ t(item.labelKey) }}</span>

@@ -62,7 +62,6 @@ export { LINE_HEIGHTS as LINE_HEIGHT_OPTIONS } from '../extensions/blockFormat'
 /** Block inserts that do not already have their own button on the bar. */
 export const INSERT_GROUP: readonly ToolbarItem[] = [
   { key: 'blockquote', labelKey: 'editor.blockquote', icon: 'quote', command: 'blockquote' },
-  { key: 'horizontalRule', labelKey: 'editor.horizontalRule', icon: 'separator', command: 'horizontalRule' },
 ]
 
 /**
@@ -82,6 +81,8 @@ export const INSERT_MENU_ITEMS: readonly ToolbarItem[] = [
   { key: 'toggle', labelKey: 'editor.toggle', icon: 'toggle' },
   { key: 'columns', labelKey: 'editor.columns', icon: 'columns' },
   { key: 'emoji', labelKey: 'editor.emoji', icon: 'smile' },
+  { key: 'blockquote', labelKey: 'editor.blockquote', icon: 'quote', command: 'blockquote' },
+  { key: 'horizontalRule', labelKey: 'editor.horizontalRule', icon: 'separator', command: 'horizontalRule' },
 ]
 
 /** Right-hand group: view switches. Media inserts live in the "+" menu. */
@@ -91,5 +92,6 @@ export const VIEW_GROUP: readonly ToolbarItem[] = [
 
 /** Rare commands; the only things left behind the "more" caret. */
 export const MORE_TOOLBAR_ITEMS: readonly ToolbarItem[] = [
+  ...INDENT_ITEMS,
   { key: 'clearFormatting', labelKey: 'editor.clearFormatting', shortcut: 'Ctrl+\\', icon: 'x', command: 'clearFormatting' },
 ]

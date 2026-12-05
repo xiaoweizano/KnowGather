@@ -342,6 +342,11 @@ function removeActiveLink(): void {
   color: var(--accent-strong);
 }
 
+.bubble-menu > button:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 1px;
+}
+
 /* Waiting on the system browser: dim the button so the press visibly landed. */
 .bubble-menu > button.is-pending {
   color: var(--accent-strong);

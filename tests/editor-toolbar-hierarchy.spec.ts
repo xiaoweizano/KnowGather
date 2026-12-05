@@ -13,6 +13,7 @@ describe('editor toolbar hierarchy', () => {
 
     expect(config).toContain("{ key: 'blockquote'")
     expect(config).toContain("{ key: 'horizontalRule'")
+    expect(config).not.toContain('INSERT_GROUP')
     expect(toolbar).not.toContain('toolbar-group-insert')
   })
 

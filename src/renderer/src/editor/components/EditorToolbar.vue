@@ -22,7 +22,6 @@ import {
 } from '../core/editorCommands'
 import {
   ALIGN_ITEMS,
-  INDENT_ITEMS,
   INSERT_MENU_ITEMS,
   LINE_HEIGHT_OPTIONS,
   LIST_ITEMS,

@@ -59,11 +59,6 @@ export const INDENT_ITEMS: readonly ToolbarItem[] = [
 /** Line heights offered by the toolbar; a plain block follows the settings. */
 export { LINE_HEIGHTS as LINE_HEIGHT_OPTIONS } from '../extensions/blockFormat'
 
-/** Block inserts that do not already have their own button on the bar. */
-export const INSERT_GROUP: readonly ToolbarItem[] = [
-  { key: 'blockquote', labelKey: 'editor.blockquote', icon: 'quote', command: 'blockquote' },
-]
-
 /**
  * Everything reachable from the "+" menu: media, then the rich blocks.
  *

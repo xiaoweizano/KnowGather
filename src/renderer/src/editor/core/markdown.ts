@@ -92,8 +92,12 @@ function renderBlock(node: TiptapNode, depth = 0): string {
     case 'taskList':
       return `${renderTaskList(node, depth)}\n`
     case 'codeBlock': {
-      const language = typeof node.attrs?.language === 'string' ? node.attrs.language : ''
-      return `\`\`\`${language}\n${node.content?.map((child) => child.text ?? '').join('') ?? ''}\n\`\`\`\n\n`
+      const languageValue = typeof node.attrs?.language === 'string' ? node.attrs.language : ''
+      const language = /^[a-zA-Z0-9_+-]*$/.test(languageValue) ? languageValue : ''
+      const code = node.content?.map((child) => child.text ?? '').join('') ?? ''
+      const longestFence = Math.max(0, ...Array.from(code.matchAll(/`+/g), (match) => match[0].length))
+      const fence = '`'.repeat(Math.max(3, longestFence + 1))
+      return `${fence}${language}\\n${code}\\n${fence}\\n\\n`
     }
     case 'horizontalRule':
       return '---\n\n'

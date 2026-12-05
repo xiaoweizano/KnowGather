@@ -228,12 +228,19 @@ function tokenizeCss(code: string): HighlightToken[] {
     }
     if (char === '"' || char === "'") {
       let stop = index + 1
-      while (stop < code.length && code[stop] !== char) {
-        if (code[stop] === '\\') stop += 1
+      while (stop < code.length) {
+        if (code[stop] === '\\') {
+          stop = Math.min(code.length, stop + 2)
+          continue
+        }
+        if (code[stop] === char) {
+          stop += 1
+          break
+        }
         stop += 1
       }
-      tokens.push({ text: code.slice(index, stop + 1), kind: 'string' })
-      index = stop + 1
+      tokens.push({ text: code.slice(index, stop), kind: 'string' })
+      index = stop
       continue
     }
     if (inBlock && /[A-Za-z-]/.test(char)) {

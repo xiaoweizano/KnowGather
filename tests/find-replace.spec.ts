@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { Schema, type Node } from '@tiptap/pm/model'
-import { collectTextSegments, findMatches } from '../src/renderer/src/editor/core/findReplace'
+import { Editor } from '@tiptap/core'
+import StarterKit from '@tiptap/starter-kit'
+import { collectTextSegments, findMatches, replaceMatches } from '../src/renderer/src/editor/core/findReplace'
 
 /**
  * A paragraph-only schema is enough to exercise position mapping: positions
@@ -50,10 +52,9 @@ describe('find and replace matching', () => {
 
   it('does not match across paragraph boundaries', () => {
     const document = documentWith('end of one', 'start of two')
-    // The word itself lives inside one paragraph; the range maps back to it.
-    const matches = findMatches(collectTextSegments(document), { query: 'one' })
-    expect(matches).toHaveLength(1)
-    expect(document.textBetween(matches[0]!.from, matches[0]!.to)).toBe('one')
+    const segments = collectTextSegments(document)
+    expect(findMatches(segments, { query: 'one' })).toHaveLength(1)
+    expect(findMatches(segments, { query: 'one start' })).toEqual([])
   })
 
   it('supports whole-word matching for latin text', () => {
@@ -64,5 +65,25 @@ describe('find and replace matching', () => {
 
   it('reports no matches for an empty query', () => {
     expect(findMatches(collectTextSegments(documentWith('any')), { query: '  ' })).toEqual([])
+  })
+})
+
+
+describe('multi-match replacement', () => {
+  it('replaces all matches in one undo step', () => {
+    const editor = new Editor({
+      extensions: [StarterKit],
+      content: '<p>cat and cat</p>',
+    })
+    try {
+      const matches = findMatches(collectTextSegments(editor.state.doc), { query: 'cat' })
+      expect(matches).toHaveLength(2)
+      expect(replaceMatches(editor, matches, 'dog')).toBe(true)
+      expect(editor.state.doc.textContent).toBe('dog and dog')
+      expect(editor.commands.undo()).toBe(true)
+      expect(editor.state.doc.textContent).toBe('cat and cat')
+    } finally {
+      editor.destroy()
+    }
   })
 })

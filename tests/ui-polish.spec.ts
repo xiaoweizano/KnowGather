@@ -319,6 +319,7 @@ describe('companion interaction preferences', () => {
     storage.setItem('shizhi.companion-interaction-counts', '{broken')
     expect(useUiStore().favoriteCompanionInteraction).toBeNull()
 
+    setActivePinia(createPinia())
     storage.setItem('shizhi.companion-interaction-counts', JSON.stringify({ focus: 12000, pet: -4, rest: 2.8 }))
     const restored = useUiStore()
     expect(restored.companionInteractionCounts).toEqual({ pet: 0, focus: 9999, rest: 2, encourage: 0, celebrate: 0 })

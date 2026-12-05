@@ -143,13 +143,13 @@ function handleEditorEvent(): void {
 function bindEditor(editor: Editor | null): void {
   if (boundEditor) {
     boundEditor.off('transaction', handleEditorEvent)
-    boundEditor.off('selectionUpdate', handleEditorEvent)
     boundEditor.off('focus', handleEditorEvent)
   }
   boundEditor = editor
   if (boundEditor) {
+    // Every selection update is already represented by a ProseMirror transaction.
+    // Listening to both events causes two Vue invalidations for one interaction.
     boundEditor.on('transaction', handleEditorEvent)
-    boundEditor.on('selectionUpdate', handleEditorEvent)
     boundEditor.on('focus', handleEditorEvent)
   }
   revision.value += 1

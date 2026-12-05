@@ -23,6 +23,17 @@ describe('clipboard sanitizer', () => {
     expect(output).not.toContain('onerror=')
   })
 
+  it('preserves only safe code language classes and exact code whitespace', () => {
+    const code = 'const value = 1\\n\\t  console.log(value)  '
+    const output = sanitizeClipboardHtml(`<pre><code class=\"language-typescript other-style\">${code}</code></pre><code class=\"language-js\\n\">unsafe</code><p class=\"language-python\">not code</p>`)
+
+    expect(output).toContain('<code class=\"language-typescript\">')
+    expect(output).toContain(code)
+    expect(output).not.toContain('other-style')
+    expect(output).not.toContain('language-js')
+    expect(output).not.toContain('<p class=')
+  })
+
   it('removes scripts, embedded documents and Word export noise', () => {
     const output = sanitizeClipboardHtml(`
       <!--[if gte mso 9]><xml>noise</xml><![endif]-->

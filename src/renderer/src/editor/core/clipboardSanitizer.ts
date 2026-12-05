@@ -13,7 +13,7 @@ const ALLOWED_ATTRIBUTES = [
   'colspan', 'rowspan', 'start', 'type', 'checked', 'disabled',
   'data-type', 'data-checked', 'data-align', 'data-width',
   'data-doc-id', 'data-doc-kind', 'data-doc-title', 'data-block-id',
-  'data-block-doc', 'data-block-label', 'data-block-embed',
+  'data-block-doc', 'data-block-label', 'data-block-embed', 'class',
 ] as const
 
 const SAFE_URI = /^(?:(?:https?|mailto|tel|shizhi-attachment):|(?:\/|#|\?|\.{1,2}\/)|(?:[^:/?#]+(?:[/?#]|$)))/i
@@ -34,7 +34,7 @@ export function sanitizeClipboardHtml(html: string): string {
   const prepared = prepareClipboardHtml(html)
   if (!DOMPurify.isSupported) return sanitizeWithoutDom(prepared)
 
-  return String(DOMPurify.sanitize(prepared, {
+  const sanitized = String(DOMPurify.sanitize(prepared, {
     ALLOWED_TAGS: [...ALLOWED_TAGS],
     ALLOWED_ATTR: [...ALLOWED_ATTRIBUTES],
     ALLOW_ARIA_ATTR: false,
@@ -42,8 +42,9 @@ export function sanitizeClipboardHtml(html: string): string {
     ALLOW_UNKNOWN_PROTOCOLS: false,
     ALLOWED_URI_REGEXP: SAFE_URI,
     FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'form', 'input'],
-    FORBID_ATTR: ['style', 'class', 'id', 'onerror', 'onload', 'onclick'],
+    FORBID_ATTR: ['style', 'id', 'onerror', 'onload', 'onclick'],
   }))
+  return preserveCodeLanguageClass(sanitized)
 }
 
 export function prepareClipboardHtml(html: string): string {
@@ -68,7 +69,18 @@ function sanitizeWithoutDom(html: string): string {
   }
 
   output += html.slice(cursor)
-  return output
+  return preserveCodeLanguageClass(output)
+}
+
+/** Keep only the language class understood by Tiptap's code-block parser. */
+function preserveCodeLanguageClass(html: string): string {
+  return html.replace(/<code\\b([^>]*)>/gi, (tag, rawAttributes: string) => {
+    const match = rawAttributes.match(/\\bclass\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))/i)
+    const classValue = match?.[1] ?? match?.[2] ?? match?.[3] ?? ''
+    const languageClass = classValue.split(/\\s+/).find((value) => /^language-[a-zA-Z0-9_+-]+$/.test(value))
+    const attributes = rawAttributes.replace(/\\s+class\\s*=\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s>]+)/i, '')
+    return `<code${attributes}${languageClass ? ` class=\"${languageClass}\"` : ''}>`
+  })
 }
 
 function sanitizeTag(rawTag: string, rawName: string): string {
@@ -85,6 +97,13 @@ function sanitizeTag(rawTag: string, rawName: string): string {
     const namePart = (match[1] ?? '').toLowerCase()
     if (!allowedAttributes.has(namePart)) continue
     const value = match[2] ?? match[3] ?? match[4] ?? ''
+    if (namePart === 'class') {
+      if (name === 'code') {
+        const languageClass = value.trim().split(/\\s+/).find((item) => /^language-[a-zA-Z0-9_+-]+$/.test(item))
+        if (languageClass) attributes.push(`class=\"${languageClass}\"`)
+      }
+      continue
+    }
     if (namePart === 'href' || namePart === 'src') {
       const safe = sanitizeUri(value, name, namePart)
       if (safe === null) continue

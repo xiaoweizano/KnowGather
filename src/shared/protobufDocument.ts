@@ -53,7 +53,10 @@ class Reader {
 function encodeMark(mark: TiptapMark): Uint8Array {
   const writer = new Writer()
   writer.fieldString(1, mark.type)
-  if (Object.prototype.hasOwnProperty.call(mark, 'attrs')) {\n    const attrsJson = JSON.stringify(mark.attrs)\n    if (attrsJson !== undefined) writer.fieldString(2, attrsJson)\n  }
+  if (Object.prototype.hasOwnProperty.call(mark, 'attrs')) {
+    const attrsJson = JSON.stringify(mark.attrs)
+    if (attrsJson !== undefined) writer.fieldString(2, attrsJson)
+  }
   return writer.finish()
 }
 
@@ -74,7 +77,10 @@ function decodeMark(bytes: Uint8Array): TiptapMark {
 function encodeNode(node: TiptapNode): Uint8Array {
   const writer = new Writer()
   writer.fieldString(1, node.type)
-  if (Object.prototype.hasOwnProperty.call(node, 'attrs')) {\n    const attrsJson = JSON.stringify(node.attrs)\n    if (attrsJson !== undefined) writer.fieldString(2, attrsJson)\n  }
+  if (Object.prototype.hasOwnProperty.call(node, 'attrs')) {
+    const attrsJson = JSON.stringify(node.attrs)
+    if (attrsJson !== undefined) writer.fieldString(2, attrsJson)
+  }
   for (const child of node.content ?? []) writer.fieldBytes(3, encodeNode(child))
   for (const mark of node.marks ?? []) writer.fieldBytes(4, encodeMark(mark))
   if (Object.prototype.hasOwnProperty.call(node, 'text')) writer.fieldString(5, node.text ?? '')

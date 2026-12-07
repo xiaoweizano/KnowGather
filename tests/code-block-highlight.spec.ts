@@ -65,4 +65,22 @@ describe('code block highlighting invalidation', () => {
   it('treats code block insertion and deletion boundaries conservatively', () => {
     expect(rangeTouchesCodeBlock(doc, 15, 15)).toBe(true)
   })
+
+  it('checks StepMaps when an ordinary paragraph is edited', () => {
+    const transaction = EditorState.create({ doc }).tr.insertText('!', 2)
+    expect(mappingTouchesCodeBlock(transaction, doc)).toBe(false)
+  })
+
+  it('checks StepMaps when code content is edited', () => {
+    const transaction = EditorState.create({ doc }).tr.insertText('!', 18)
+    expect(mappingTouchesCodeBlock(transaction, doc)).toBe(true)
+  })
+
+  it('uses each intermediate document for multi-step transactions', () => {
+    const transaction = EditorState.create({ doc }).tr
+      .insertText('!', 2)
+      .insertText('x', 19)
+    expect(mappingTouchesCodeBlock(transaction, doc)).toBe(true)
+  })
+
 })

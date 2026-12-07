@@ -186,10 +186,14 @@
   background: #292635;
   color: #f1edff;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
   font-size: 0.86rem;
   line-height: 1.65;
-  white-space: pre-wrap;
+  tab-size: 2;
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: pre;
 }
 
 .shizhi-editor pre code {

@@ -2,6 +2,7 @@ import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import type { Transaction } from '@tiptap/pm/state'
 import { highlight } from '../core/syntaxHighlight'
 
 const PLUGIN_KEY = new PluginKey('shizhi-code-highlight')
@@ -55,23 +56,34 @@ export const CodeHighlight = Extension.create({
   },
 })
 
-function mappingTouchesCodeBlock(
-  transaction: import('@tiptap/pm/state').Transaction,
+/**
+ * Mapping exposes its StepMaps through `maps`; range iteration belongs to
+ * each StepMap. Positions are relative to the documents before and after each
+ * step, so use the transaction's intermediate documents for multi-step edits.
+ */
+export function mappingTouchesCodeBlock(
+  transaction: Transaction,
   oldDoc: ProseMirrorNode,
 ): boolean {
-  let touchesCodeBlock = false
-  // Mapping.forEach reports ranges in the original and final document spaces,
-  // even when a transaction contains multiple steps.
-  transaction.mapping.forEach((oldStart, oldEnd, newStart, newEnd) => {
-    if (touchesCodeBlock || rangeTouchesCodeBlock(oldDoc, oldStart, oldEnd)) {
-      touchesCodeBlock = true
-      return
-    }
-    if (rangeTouchesCodeBlock(transaction.doc, newStart, newEnd)) {
-      touchesCodeBlock = true
-    }
-  })
-  return touchesCodeBlock
+  const maps = transaction.mapping.maps
+  for (let index = 0; index < maps.length; index += 1) {
+    const beforeDoc = transaction.docs[index] ?? oldDoc
+    const afterDoc = transaction.docs[index + 1] ?? transaction.doc
+    let touchesCodeBlock = false
+
+    maps[index].forEach((oldStart, oldEnd, newStart, newEnd) => {
+      if (
+        rangeTouchesCodeBlock(beforeDoc, oldStart, oldEnd) ||
+        rangeTouchesCodeBlock(afterDoc, newStart, newEnd)
+      ) {
+        touchesCodeBlock = true
+      }
+    })
+
+    if (touchesCodeBlock) return true
+  }
+
+  return false
 }
 
 /** Includes zero-width insertions at a code block boundary for safe rebuilding. */

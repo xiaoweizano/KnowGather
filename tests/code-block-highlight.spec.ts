@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { Schema } from '@tiptap/pm/model'
+import { EditorState } from '@tiptap/pm/state'
 import {
   MAX_HIGHLIGHTED_CODE_BLOCK_LENGTH,
   MAX_HIGHLIGHTED_DOCUMENT_CODE_LENGTH,
+  mappingTouchesCodeBlock,
   rangeTouchesCodeBlock,
 } from '../src/renderer/src/editor/extensions/codeBlock'
 
@@ -15,6 +17,23 @@ describe('code block highlighting limits', () => {
   it('sets a finite document-wide highlighting budget', () => {
     expect(Number.isFinite(MAX_HIGHLIGHTED_DOCUMENT_CODE_LENGTH)).toBe(true)
     expect(MAX_HIGHLIGHTED_DOCUMENT_CODE_LENGTH).toBe(100_000)
+  })
+
+  it('checks StepMaps when an ordinary paragraph is edited', () => {
+    const transaction = EditorState.create({ doc }).tr.insertText('!', 2)
+    expect(mappingTouchesCodeBlock(transaction, doc)).toBe(false)
+  })
+
+  it('checks StepMaps when code content is edited', () => {
+    const transaction = EditorState.create({ doc }).tr.insertText('!', 18)
+    expect(mappingTouchesCodeBlock(transaction, doc)).toBe(true)
+  })
+
+  it('uses each intermediate document for multi-step transactions', () => {
+    const transaction = EditorState.create({ doc }).tr
+      .insertText('!', 2)
+      .insertText('x', 19)
+    expect(mappingTouchesCodeBlock(transaction, doc)).toBe(true)
   })
 })
 

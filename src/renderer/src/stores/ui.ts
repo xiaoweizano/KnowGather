@@ -62,7 +62,7 @@ const DEFAULT_BODY_FONT = '"Aptos", "Segoe UI", "PingFang SC", "Hiragino Sans GB
 const DEFAULT_CODE_FONT = '"Cascadia Code", "SFMono-Regular", Consolas, monospace'
 
 export const useUiStore = defineStore('ui', () => {
-  const navigationCollapsed = ref(false)
+  const navigationCollapsed = ref(true)
   const sidebarVisible = ref(true)
   const focusMode = ref(false)
   // `theme` stays the resolved light/dark value so existing callers and tests

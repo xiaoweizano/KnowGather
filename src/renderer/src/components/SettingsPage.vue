@@ -1503,13 +1503,14 @@ function testFailureText(result: { message?: string; code?: AiTestFailureCode })
 
 .settings-nav {
   display: flex;
-  width: 236px;
-  flex: 0 0 236px;
+  width: 220px;
+  flex: 0 0 220px;
   flex-direction: column;
-  gap: 7px;
-  padding: 20px 14px;
+  gap: 3px;
+  padding: 24px 14px;
   overflow-y: auto;
   border-right: 1px solid var(--border-soft);
+  background: var(--panel-bg);
   scrollbar-width: thin;
 }
 

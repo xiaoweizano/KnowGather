@@ -968,7 +968,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .resource-sidebar {
   display: flex;
-  width: var(--sidebar-width, 302px);
+  width: var(--sidebar-width, 264px);
   flex: 0 0 auto;
   flex-direction: column;
   min-width: 0;

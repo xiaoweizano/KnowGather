@@ -982,7 +982,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 22px 22px 14px;
+  padding: 20px 18px 12px;
 }
 
 .resource-heading-title {

@@ -1524,13 +1524,15 @@ function testFailureText(result: { message?: string; code?: AiTestFailureCode })
 }
 
 .settings-nav-item {
+  position: relative;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
-  padding: 10px 11px;
-  border: 1px solid var(--border-soft);
-  border-radius: 10px;
-  background: var(--panel-strong);
+  min-height: 42px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
   cursor: pointer;
   text-align: left;
   transition: border-color var(--motion-fast) var(--ease-out), background var(--motion-fast) var(--ease-out);
@@ -1538,12 +1540,12 @@ function testFailureText(result: { message?: string; code?: AiTestFailureCode })
 
 .nav-icon {
   display: grid;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   flex: 0 0 auto;
   place-items: center;
-  border-radius: 7px;
-  background: var(--panel-muted);
+  border-radius: 8px;
+  background: transparent;
   color: var(--text-secondary);
 }
 
@@ -1569,13 +1571,25 @@ function testFailureText(result: { message?: string; code?: AiTestFailureCode })
 }
 
 .settings-nav-item:hover {
-  border-color: var(--border-strong);
+  border-color: transparent;
+  background: var(--panel-muted);
 }
 
 .settings-nav-item.active {
-  border-color: color-mix(in srgb, var(--accent) 34%, var(--border-soft));
-  background: linear-gradient(180deg, var(--accent-faint), var(--panel-strong));
-  box-shadow: 0 3px 12px rgba(121, 105, 232, 0.13);
+  border-color: transparent;
+  background: var(--accent-faint);
+  box-shadow: none;
+}
+
+.settings-nav-item.active::before {
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  left: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  content: "";
 }
 
 .settings-nav-item.active .nav-icon {
@@ -1604,11 +1618,11 @@ function testFailureText(result: { message?: string; code?: AiTestFailureCode })
 
 .settings-header {
   display: flex;
-  height: 56px;
+  min-height: 62px;
   flex: 0 0 auto;
   align-items: center;
   gap: 11px;
-  padding: 0 26px;
+  padding: 0 34px;
   border-bottom: 1px solid var(--border-soft);
 }
 
@@ -1634,10 +1648,14 @@ function testFailureText(result: { message?: string; code?: AiTestFailureCode })
 }
 
 .settings-content {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1040px;
   min-width: 0;
   flex: 1;
+  align-self: center;
   overflow-y: auto;
-  padding: 18px 26px 30px;
+  padding: 26px 34px 40px;
   scrollbar-width: thin;
 }
 
@@ -2183,9 +2201,9 @@ function testFailureText(result: { message?: string; code?: AiTestFailureCode })
 
 @media (max-width: 900px) {
   .settings-nav {
-    width: 190px;
-    flex-basis: 190px;
-    padding: 16px 10px;
+    width: 196px;
+    flex-basis: 196px;
+    padding: 18px 10px;
   }
 
   .nav-copy small {

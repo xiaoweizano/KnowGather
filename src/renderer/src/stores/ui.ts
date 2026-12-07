@@ -481,7 +481,7 @@ export const useUiStore = defineStore('ui', () => {
   }
 })
 
-export const DEFAULT_SIDEBAR_WIDTH = 302
+export const DEFAULT_SIDEBAR_WIDTH = 264
 export const DEFAULT_NAVIGATION_WIDTH = 116
 export const MIN_SIDEBAR_WIDTH = 220
 export const MAX_SIDEBAR_WIDTH = 460

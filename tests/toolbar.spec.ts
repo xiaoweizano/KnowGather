@@ -4,21 +4,27 @@ import { createEditorExtensions } from '../src/renderer/src/editor/core/extensio
 import { applyEditorLink, applyFormatSnapshot, captureFormatSnapshot, canRunEditorCommand, isEditorCommandActive, runEditorCommand, setEditorFontSize, setEditorHighlight, setEditorLineHeight, setEditorTextColor } from '../src/renderer/src/editor/core/editorCommands'
 import { MAX_BLOCK_INDENT, blockIndentAttributes, blockLineHeightAttributes, normalizeBlockIndent, normalizeBlockLineHeight } from '../src/renderer/src/editor/extensions/blockFormat'
 import { computeToolbarLayout, type ToolbarLayoutItem } from '../src/renderer/src/editor/core/toolbarLayout'
-import { ALIGN_ITEMS, INSERT_GROUP, INSERT_MENU_ITEMS, LIST_ITEMS, MORE_TOOLBAR_ITEMS, TEXT_GROUP, TEXT_STYLE_MENU } from '../src/renderer/src/editor/core/toolbarConfig'
+import { ALIGN_ITEMS, INSERT_MENU_ITEMS, LIST_ITEMS, MORE_TOOLBAR_ITEMS, TEXT_GROUP, TEXT_STYLE_MENU } from '../src/renderer/src/editor/core/toolbarConfig'
 import { COLOR_GRID, COLOR_NEUTRALS, TEXT_GRADIENTS, contrastOn, gradientTextColor } from '../src/renderer/src/editor/core/palettes'
 
 const editors: Editor[] = []
 
+function createHeadlessEditor(options: ConstructorParameters<typeof Editor>[0]): Editor {
+  const extensions = options.extensions.filter((extension) => extension.name !== 'dragHandle')
+  const editor = new Editor({ ...options, extensions })
+  editor.view.updateState(editor.state.reconfigure({ plugins: editor.extensionManager.plugins }))
+  editors.push(editor)
+  return editor
+}
+
 function createEditor(text = '知识管理'): Editor {
-  const editor = new Editor({
+  return createHeadlessEditor({
     extensions: createEditorExtensions(),
     content: {
       type: 'doc',
       content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
     },
   })
-  editors.push(editor)
-  return editor
 }
 
 afterEach(() => {
@@ -273,17 +279,16 @@ describe('toolbar composition', () => {
   it('keeps everyday actions on the bar and only rare ones behind "more"', () => {
     const barKeys = new Set([
       ...TEXT_GROUP.map((item) => item.key),
-      ...INSERT_GROUP.map((item) => item.key),
       ...ALIGN_ITEMS.map((item) => item.key),
       ...LIST_ITEMS.map((item) => item.key),
     ])
     // `taskList` is the checklist entry from the list group; the "+" menu no
     // longer repeats it, so the bar keeps the only checklist button.
     // Attachment and the rich blocks moved into the "+" menu as well.
-    for (const key of ['bold', 'italic', 'underline', 'strike', 'blockquote', 'horizontalRule', 'alignLeft', 'bulletList', 'orderedList', 'taskList']) {
+    for (const key of ['bold', 'italic', 'underline', 'strike', 'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'bulletList', 'orderedList', 'taskList']) {
       expect(barKeys.has(key as never), `${key} should be visible on the bar`).toBe(true)
     }
-    for (const key of ['attachment', 'table', 'image', 'codeBlock', 'emoji']) {
+    for (const key of ['attachment', 'table', 'image', 'codeBlock', 'emoji', 'blockquote', 'horizontalRule']) {
       expect(INSERT_MENU_ITEMS.map((item) => item.key), `${key} should stay in the "+" menu`).toContain(key)
     }
     // Code block moved to the "+" menu; keeping it behind "more" as well would
@@ -329,7 +334,7 @@ describe('block indent and line height', () => {
   })
 
   it('nests list items instead of shifting the list block', () => {
-    const list = new Editor({
+    const list = createHeadlessEditor({
       extensions: createEditorExtensions(),
       content: {
         type: 'doc',
@@ -353,7 +358,7 @@ describe('block indent and line height', () => {
   })
 
   it('sets line height on every block in a multi-block selection', () => {
-    const editor = new Editor({
+    const editor = createHeadlessEditor({
       extensions: createEditorExtensions(),
       content: {
         type: 'doc',

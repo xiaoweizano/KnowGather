@@ -29,6 +29,7 @@ import { BlockFormat } from '../extensions/blockFormat'
 import { CalloutBlock, Column, ColumnsBlock, DiagramBlock, MathBlock, ToggleBlock } from '../extensions/richBlocks'
 import { TableKeyboard } from '../extensions/tableKeyboard'
 import { CodeHighlight } from '../extensions/codeBlock'
+import { CodeBlockNavigation } from '../extensions/codeBlockNavigation'
 import { CodeBlockIndent } from '../extensions/codeBlockIndent'
 import { BlockIdentity } from '../extensions/blockIdentity'
 import { WikiLink, type WikiLinkTarget } from '../extensions/wikiLink'
@@ -135,6 +136,7 @@ export function createEditorExtensions(options: EditorFeatureOptions = {}) {
     Attachment,
     CharacterCount,
     CodeHighlight,
+    CodeBlockNavigation,
     CodeBlockIndent,
     FindHighlights,
     FoldHeadings.configure({

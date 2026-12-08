@@ -81,7 +81,7 @@ export interface LinkRange {
 export function normalizeLinkHref(raw: string): string {
   const href = raw.trim()
   if (!href) return ''
-  return /^(https?:|mailto:|#|\/)/i.test(href) ? href : `https://${href}`
+  return /^(https?:|mailto:|tel:|#|\/)/i.test(href) ? href : `https://${href}`
 }
 
 /**

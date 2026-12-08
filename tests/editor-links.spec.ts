@@ -35,6 +35,7 @@ describe('link href normalisation', () => {
     expect(normalizeLinkHref('  www.baidu.com ')).toBe('https://www.baidu.com')
     expect(normalizeLinkHref('https://example.com/a')).toBe('https://example.com/a')
     expect(normalizeLinkHref('mailto:hi@example.com')).toBe('mailto:hi@example.com')
+    expect(normalizeLinkHref('tel:+1-408-555-0100')).toBe('tel:+1-408-555-0100')
     expect(normalizeLinkHref('#section')).toBe('#section')
     expect(normalizeLinkHref('/docs/a')).toBe('/docs/a')
     expect(normalizeLinkHref('   ')).toBe('')

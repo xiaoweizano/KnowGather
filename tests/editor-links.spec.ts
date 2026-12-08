@@ -98,6 +98,8 @@ describe('link labels', () => {
     expect(linkLabelFromHref('https://example.com/docs/guide/')).toBe('example.com/docs/guide')
     expect(linkLabelFromHref('https://example.com/search?q=1')).toBe('example.com/search?q=1')
     expect(linkLabelFromHref('mailto:hi@example.com')).toBe('hi@example.com')
+    expect(linkLabelFromHref('mailto:bad%ZZaddress')).toBe('bad%ZZaddress')
+    expect(linkLabelFromHref('mailto:%E0%A4%A')).toBe('%E0%A4%A')
   })
 
   it('falls back to the address when it cannot be parsed', () => {

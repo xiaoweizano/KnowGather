@@ -98,7 +98,14 @@ export function linkLabelFromHref(rawHref: string): string {
   try {
     const url = new URL(href)
     // Mail addresses read better without the scheme in front of them.
-    if (url.protocol === 'mailto:') return decodeURIComponent(url.pathname)
+    if (url.protocol === 'mailto:') {
+      try {
+        return decodeURIComponent(url.pathname)
+      } catch {
+        // A malformed percent escape should not crash the link toolbar.
+        return url.pathname
+      }
+    }
     const host = url.host.replace(/^www\./i, '')
     if (!host) return href
     const path = url.pathname === '/' ? '' : url.pathname.replace(/\/+$/, '')

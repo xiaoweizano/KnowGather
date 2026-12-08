@@ -16,6 +16,12 @@ const schema = new Schema({
   },
 })
 
+function createHeadlessEditor(options: ConstructorParameters<typeof Editor>[0]): Editor {
+  const editor = new Editor(options)
+  editor.view.updateState(editor.state.reconfigure({ plugins: editor.extensionManager.plugins }))
+  return editor
+}
+
 function paragraph(text: string): Node {
   return schema.node('paragraph', null, [schema.text(text)])
 }
@@ -76,7 +82,7 @@ describe('find and replace matching', () => {
 
 describe('multi-match replacement', () => {
   it('replaces all matches in one undo step', () => {
-    const editor = new Editor({
+    const editor = createHeadlessEditor({
       extensions: [StarterKit],
       content: '<p>cat and cat</p><p>cat</p>',
     })

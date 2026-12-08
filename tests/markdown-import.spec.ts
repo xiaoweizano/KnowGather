@@ -17,6 +17,13 @@ describe('markdown to html', () => {
     expect(html).not.toContain('<strong>')
   })
 
+  it('converts indented code blocks without parsing their Markdown', () => {
+    const html = markdownToHtml('    **literal** <tag>\\n\\n\\tconst value = 1')
+    expect(html).toContain('<pre><code>**literal** &lt;tag&gt;</code></pre>')
+    expect(html).toContain('<pre><code>const value = 1</code></pre>')
+    expect(html).not.toContain('<strong>')
+  })
+
   it('does not close a longer fenced code block with a shorter fence', () => {
     const markdown = '````ts\nconst value = 1\n```\nstill code\n````'
     const html = markdownToHtml(markdown)

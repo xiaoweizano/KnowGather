@@ -587,9 +587,6 @@ const linkAnchor = computed(() => (
   .size-label { min-width: 46px; }
 }
 
-@media (max-width: 1120px) {
-  .toolbar-group-insert { display: none; }
-}
 
 @media (max-width: 1000px) {
   .editor-toolbar { gap: 4px; padding: 0 6px; }

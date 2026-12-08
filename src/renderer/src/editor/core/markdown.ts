@@ -2,8 +2,6 @@ import type { AttachmentReference, TiptapDocument, TiptapMark, TiptapNode } from
 import { translate } from '../../i18n'
 import { richBlockPreviewText, richBlockToMarkdown } from './richBlockModel'
 
-const ALIGNMENT_ROW = ['---', '---', '---']
-
 export function documentToMarkdown(document: TiptapDocument): string {
   return document.content
     .map((node) => renderBlock(node))
@@ -172,11 +170,11 @@ function renderTable(node: TiptapNode): string {
     (row.content ?? []).map((cell) => renderChildren(cell.content ?? [], 0).trim().replace(/\n+/g, '<br>').replace(/\|/g, '\\|')),
   )
   if (rows.length === 0) return ''
-  const columnCount = Math.max(...rows.map((row) => row.length), ALIGNMENT_ROW.length)
+  const columnCount = Math.max(1, ...rows.map((row) => row.length))
   return rows.map((row, index) => {
     const padded = [...row, ...Array(Math.max(0, columnCount - row.length)).fill('')]
     const output = `| ${padded.join(' | ')} |`
-    return index === 0 ? `${output}\n| ${ALIGNMENT_ROW.concat(Array(Math.max(0, columnCount - ALIGNMENT_ROW.length)).fill('---')).join(' | ')} |` : output
+    return index === 0 ? `${output}\n| ${Array(columnCount).fill('---').join(' | ')} |` : output
   }).join('\n')
 }
 

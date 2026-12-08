@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { AllSelection } from '@tiptap/pm/state'
 import { closeHistory, undoDepth } from '@tiptap/pm/history'
 import { createEditorExtensions } from '../src/renderer/src/editor/core/extensions'
 import {
@@ -296,9 +297,13 @@ describe('deleting an empty table', () => {
       if (node.type.name === 'table') { table = { node, pos }; return false }
       return true
     })
-    const positions = tableEdgePositions(table!)
-    editor.commands.setTextSelection({ from: positions!.lastRow, to: positions!.lastCell })
+    // Empty cells have no inline content range to form a cross-cell TextSelection.
+    // Use a real non-empty document selection to verify the command never deletes
+    // a table while the user has selected content rather than a collapsed caret.
+    editor.view.dispatch(editor.state.tr.setSelection(new AllSelection(editor.state.doc)))
+    expect(editor.state.selection.empty).toBe(false)
     expect(deleteEmptyTableOnBackspace(editor)).toBe(false)
+    expect(editor.state.doc.content.content.some((node) => node.type.name === 'table')).toBe(true)
   })
 })
 

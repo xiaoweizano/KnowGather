@@ -103,7 +103,7 @@ describe('formatting commands', () => {
     sized.commands.setTextSelection({ from: 1, to: 2 })
     expect(setEditorFontSize(sized, '20px')).toBe(true)
     expect(sized.commands.undo()).toBe(true)
-    expect(sized.getAttributes('textStyle').fontSize).toBeNull()
+    expect(sized.getAttributes('textStyle').fontSize).toBeUndefined()
 
     const lineHeight = createEditor('戊')
     lineHeight.commands.setTextSelection(2)

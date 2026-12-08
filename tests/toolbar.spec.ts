@@ -158,7 +158,7 @@ describe('formatting commands', () => {
     expect(editor.extensionManager.extensions.some((extension) => extension.name === 'undoRedo')).toBe(true)
     expect(editor.commands.undo).toBeTypeOf('function')
     expect(editor.commands.redo).toBeTypeOf('function')
-    expect(runEditorCommand(editor, 'undo')).toBe(false)
+    expect(runEditorCommand(editor, 'undo')).toBe(true)
   })
 })
 

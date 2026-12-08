@@ -36,6 +36,11 @@ describe('markdown to html', () => {
     const mixed = markdownToHtml('- 苹果\n1. 第二项\n2. 第三项')
     expect(mixed).toContain('<ul><li><p>苹果</p></li></ul>\n<ol><li><p>第二项</p></li><li><p>第三项</p></li></ol>')
 
+    const mixedTasks = markdownToHtml('- [x] 已完成\n- 普通笔记\n- [ ] 待办')
+    expect(mixedTasks).toContain('<ul data-type="taskList"><li data-type="taskItem" data-checked="true"><p>已完成</p></li></ul>')
+    expect(mixedTasks).toContain('<ul><li><p>普通笔记</p></li></ul>')
+    expect(mixedTasks).toContain('<ul data-type="taskList"><li data-type="taskItem" data-checked="false"><p>待办</p></li></ul>')
+
     const tasks = markdownToHtml('- [x] 已完成\n- [ ] 待办')
     expect(tasks).toContain('data-type="taskList"')
     expect(tasks).toContain('data-checked="true"')

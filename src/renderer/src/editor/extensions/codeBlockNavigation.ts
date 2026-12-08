@@ -25,7 +25,7 @@ function exitCodeBlockAfterBlankLines(editor: Editor): boolean {
   if (!empty || $from.parent.type.name !== 'codeBlock') return false
 
   const text = $from.parent.textContent
-  if ($from.parentOffset !== text.length || !text.endsWith('\\n\\n')) return false
+  if ($from.parentOffset !== text.length || !text.endsWith('\n\n')) return false
 
   const paragraph = state.schema.nodes.paragraph
   if (!paragraph) return false

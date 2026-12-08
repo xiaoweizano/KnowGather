@@ -98,6 +98,10 @@ describe('inline markdown', () => {
     expect(renderInline('`**not bold**`')).toBe('<code>**not bold**</code>')
   })
 
+  it('supports multi-backtick delimiters around code containing backticks', () => {
+    expect(renderInline('``value `with` ticks``')).toBe('<code>value `with` ticks</code>')
+  })
+
   it('handles underscores inside words without breaking them', () => {
     expect(renderInline('snake_case_name')).toBe('snake_case_name')
   })

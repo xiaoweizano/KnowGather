@@ -75,38 +75,37 @@ function sanitizeWithoutDom(html: string): string {
 /** Keep only the language class understood by Tiptap's code-block parser. */
 function preserveCodeLanguageClass(html: string): string {
   const withoutOtherClasses = html.replace(
-    /<(?!code\\b)([a-z][\\w:-]*)\\b([^>]*)>/gi,
+    /<(?!code\b)([a-z][\w:-]*)\b([^>]*)>/gi,
     (_tag, name: string, attributes: string) => {
       const cleanAttributes = attributes.replace(
-        /\\s+class\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s>]+)/i,
+        /\s+class\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i,
         '',
       )
-      return `<${name}${cleanAttributes}>`
+      return \`<\${name}\${cleanAttributes}>\`
     },
   )
 
   return withoutOtherClasses.replace(
-    /<code\\b([^>]*)>/gi,
+    /<code\b([^>]*)>/gi,
     (_tag, rawAttributes: string, offset: number, source: string) => {
       // A language class is meaningful only when this code element is inside
       // an open <pre>. Inline code from a web page must lose its class.
       const before = source.slice(0, offset).toLowerCase()
       const insidePre = before.lastIndexOf('<pre') > before.lastIndexOf('</pre')
       const classMatch = rawAttributes.match(
-        /\\bclass\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/i,
+        /\bclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i,
       )
       const classValue = classMatch?.[1] ?? classMatch?.[2] ?? classMatch?.[3] ?? ''
       const languageClass = insidePre
-        ? classValue.split(/\\s+/).find((value) => /^language-[a-zA-Z0-9_+-]+$/.test(value))
+        ? classValue.split(/\s+/).find((value) => /^language-[a-zA-Z0-9_+-]+$/.test(value))
         : undefined
       const cleanAttributes = rawAttributes.replace(
-        /\\s+class\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s>]+)/i,
+        /\s+class\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i,
         '',
       )
-      return `<code${cleanAttributes}${languageClass ? ` class="${languageClass}"` : ''}>`
+      return \`<code\${cleanAttributes}\${languageClass ? \` class="\${languageClass}"\` : ''}>\`
     },
   )
-}
 }
 
 function sanitizeTag(rawTag: string, rawName: string): string {

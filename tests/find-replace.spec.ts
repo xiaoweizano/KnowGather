@@ -1,3 +1,5 @@
+// @vitest-environment happy-dom
+
 import { describe, expect, it } from 'vitest'
 import { Schema, type Node } from '@tiptap/pm/model'
 import { Editor } from '@tiptap/core'

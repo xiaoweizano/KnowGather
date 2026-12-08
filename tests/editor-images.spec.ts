@@ -40,7 +40,7 @@ describe('image editing attributes', () => {
   it('persists width, alignment and alt text in the document and exported HTML', () => {
     const editor = createEditor()
     editor.commands.setNodeSelection(0)
-    expect(editor.commands.updateAttributes('image', { width: 50, align: 'right', alt: '更新后的说明' })).toBe(true)
+    expect(editor.commands.updateAttributes('image', { width: '50', align: 'right', alt: '更新后的说明' })).toBe(true)
 
     const image = editor.getJSON().content?.[0]
     expect(image?.attrs).toMatchObject({ width: '50', align: 'right', alt: '更新后的说明' })

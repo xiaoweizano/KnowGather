@@ -74,15 +74,21 @@ function sanitizeWithoutDom(html: string): string {
 
 /** Keep only the language class understood by Tiptap's code-block parser. */
 function preserveCodeLanguageClass(html: string): string {
-  const withoutOtherClasses = html.replace(/<(?!code\b)([a-z][\w:-]*)\b([^>]*)>/gi, (_tag, name: string, attributes: string) => {
-    return `<${name}${attributes.replace(/\s+class\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s>]+)/i, '')}>`
+  const withoutOtherClasses = html.replace(/<(?!code\\b)([a-z][\\w:-]*)\\b([^>]*)>/gi, (_tag, name: string, attributes: string) => {
+    return `<${name}${attributes.replace(/\\s+class\\s*=\\s*(?:\\\"[^\\\"]*\\\"|'[^']*'|[^\\s>]+)/i, '')}>`
   })
-  return withoutOtherClasses.replace(/<code\b([^>]*)>/gi, (tag, rawAttributes: string) => {
-    const match = rawAttributes.match(/\bclass\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))/i)
+  return withoutOtherClasses.replace(/<code\\b([^>]*)>/gi, (_tag, rawAttributes: string, offset: number, source: string) => {
+    // Language classes are meaningful only on code blocks. An inline <code>
+    // pasted from a web page must not smuggle arbitrary styling classes in.
+    const before = source.slice(0, offset).toLowerCase()
+    const insidePre = before.lastIndexOf('<pre') > before.lastIndexOf('</pre')
+    const match = rawAttributes.match(/\\bclass\\s*=\\s*(?:\\\"([^\\\"]*)\\\"|'([^']*)'|([^\\s>]+))/i)
     const classValue = match?.[1] ?? match?.[2] ?? match?.[3] ?? ''
-    const languageClass = classValue.split(/\s+/).find((value) => /^language-[a-zA-Z0-9_+-]+$/.test(value))
-    const attributes = rawAttributes.replace(/\s+class\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s>]+)/i, '')
-    return `<code${attributes}${languageClass ? ` class=\"${languageClass}\"` : ''}>`
+    const languageClass = insidePre
+      ? classValue.split(/\\s+/).find((value) => /^language-[a-zA-Z0-9_+-]+$/.test(value))
+      : undefined
+    const attributes = rawAttributes.replace(/\\s+class\\s*=\\s*(?:\\\"[^\\\"]*\\\"|'[^']*'|[^\\s>]+)/i, '')
+    return `<code${attributes}${languageClass ? ` class=\\\"${languageClass}\\\"` : ''}>`
   })
 }
 

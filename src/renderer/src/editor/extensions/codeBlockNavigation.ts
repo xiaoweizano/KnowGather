@@ -11,7 +11,7 @@ export const CodeBlockNavigation = Extension.create({
 
   addKeyboardShortcuts() {
     return {
-      Enter: ({ editor, event }) => event.shiftKey ? false : exitCodeBlockAfterBlankLines(editor),
+      Enter: ({ editor }) => exitCodeBlockAfterBlankLines(editor),
       ArrowDown: ({ editor }) => exitCodeBlockAtEnd(editor),
       ArrowUp: ({ editor }) => createParagraphBeforeFirstCodeBlock(editor),
     }

@@ -13,8 +13,19 @@ import {
 
 const editors: Editor[] = []
 
+/**
+ * Tiptap installs extension ProseMirror plugins when its EditorView mounts.
+ * These specs run in Node without a DOM, so mirror createView's plugin
+ * reconfiguration on the headless editor before dispatching transactions.
+ */
+function createHeadlessEditor(options: ConstructorParameters<typeof Editor>[0]): Editor {
+  const editor = new Editor(options)
+  editor.view.updateState(editor.state.reconfigure({ plugins: editor.extensionManager.plugins }))
+  return editor
+}
+
 function createEditor(): Editor {
-  const editor = new Editor({
+  const editor = createHeadlessEditor({
     extensions: createEditorExtensions(),
     content: {
       type: 'doc',
@@ -141,7 +152,7 @@ describe('growing a table', () => {
   })
 
   it('does nothing when there is no table', () => {
-    const editor = new Editor({
+    const editor = createHeadlessEditor({
       extensions: createEditorExtensions(),
       content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '只有正文' }] }] },
     })
@@ -167,7 +178,7 @@ describe('deleting an empty table', () => {
   })
 
   it('deletes a freshly inserted, still empty table', () => {
-    const editor = new Editor({
+    const editor = createHeadlessEditor({
       extensions: createEditorExtensions(),
       content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '正文' }] }] },
     })
@@ -190,7 +201,7 @@ describe('deleting an empty table', () => {
   })
 
   it('preserves a table containing whitespace-only text', () => {
-    const editor = new Editor({
+    const editor = createHeadlessEditor({
       extensions: createEditorExtensions(),
       content: {
         type: 'doc',
@@ -213,7 +224,7 @@ describe('deleting an empty table', () => {
   })
 
   it('preserves a table containing a non-text block', () => {
-    const editor = new Editor({
+    const editor = createHeadlessEditor({
       extensions: createEditorExtensions(),
       content: {
         type: 'doc',
@@ -250,7 +261,7 @@ describe('deleting an empty table', () => {
   })
 
   it('does nothing while the table still holds content', () => {
-    const editor = new Editor({
+    const editor = createHeadlessEditor({
       extensions: createEditorExtensions(),
       content: { type: 'doc', content: [{ type: 'paragraph' }] },
     })
@@ -273,7 +284,7 @@ describe('deleting an empty table', () => {
   })
 
   it('does nothing when there is a selection, not a caret', () => {
-    const editor = new Editor({
+    const editor = createHeadlessEditor({
       extensions: createEditorExtensions(),
       content: { type: 'doc', content: [{ type: 'paragraph' }] },
     })
@@ -327,7 +338,7 @@ describe('table undo and redo', () => {
   })
 
   it('restores a deleted empty table on undo and removes it again on redo', () => {
-    const editor = new Editor({
+    const editor = createHeadlessEditor({
       extensions: createEditorExtensions(),
       content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '正文' }] }] },
     })

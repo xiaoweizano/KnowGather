@@ -54,14 +54,14 @@ describe('formatting commands', () => {
 
   it('keeps typing and formatting as separate undo events', () => {
     const editor = createEditor('')
-    editor.commands.insertContent('甲')
+    editor.commands.insertContent({ type: 'text', text: '甲' })
     editor.commands.setTextSelection({ from: 1, to: 2 })
 
     expect(runEditorCommand(editor, 'bold')).toBe(true)
     expect(editor.isActive('bold')).toBe(true)
 
     editor.commands.setTextSelection(2)
-    editor.commands.insertContent('乙')
+    editor.commands.insertContent({ type: 'text', text: '乙' })
     expect(editor.state.doc.textContent).toBe('甲乙')
 
     // Later typing is undone first; the earlier formatted character remains.
@@ -80,12 +80,12 @@ describe('formatting commands', () => {
 
   it('keeps colour, highlight, font size and line height in separate undo events', () => {
     const editor = createEditor('')
-    editor.commands.insertContent('甲')
+    editor.commands.insertContent({ type: 'text', text: '甲' })
     editor.commands.setTextSelection({ from: 1, to: 2 })
     expect(setEditorTextColor(editor, '#d33a3a')).toBe(true)
 
     editor.commands.setTextSelection(2)
-    editor.commands.insertContent('乙')
+    editor.commands.insertContent({ type: 'text', text: '乙' })
     expect(editor.commands.undo()).toBe(true)
     expect(editor.state.doc.textContent).toBe('甲')
     expect(editor.commands.undo()).toBe(true)
@@ -114,13 +114,13 @@ describe('formatting commands', () => {
 
   it('keeps link editing separate from surrounding typing in undo history', () => {
     const editor = createEditor('')
-    editor.commands.insertContent('甲')
+    editor.commands.insertContent({ type: 'text', text: '甲' })
     editor.commands.setTextSelection({ from: 1, to: 2 })
     expect(applyEditorLink(editor, '链接', 'example.com')).toBe(true)
     expect(editor.state.doc.textContent).toBe('链接')
 
     editor.commands.setTextSelection(3)
-    editor.commands.insertContent('乙')
+    editor.commands.insertContent({ type: 'text', text: '乙' })
     expect(editor.commands.undo()).toBe(true)
     expect(editor.state.doc.textContent).toBe('链接')
     expect(editor.commands.undo()).toBe(true)

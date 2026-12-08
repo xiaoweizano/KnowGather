@@ -17,6 +17,14 @@ describe('markdown to html', () => {
     expect(html).not.toContain('<strong>')
   })
 
+  it('does not close a longer fenced code block with a shorter fence', () => {
+    const markdown = '````ts\nconst value = 1\n```\nstill code\n````'
+    const html = markdownToHtml(markdown)
+
+    expect(html).toContain('<pre><code class="language-ts">const value = 1\n```\nstill code</code></pre>')
+    expect(html).not.toContain('<p>still code</p>')
+  })
+
   it('converts bullet, ordered and task lists', () => {
     const bullets = markdownToHtml('- 苹果\n- 香蕉')
     expect(bullets).toContain('<ul>')

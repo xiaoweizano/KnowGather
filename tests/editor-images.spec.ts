@@ -13,6 +13,8 @@ function createEditor(): Editor {
       content: [{ type: 'image', attrs: { src: 'https://example.com/photo.png', alt: '示例图片' } }],
     },
   })
+  // Headless tests do not automatically apply extension plugins to EditorState.
+  editor.view.updateState(editor.state.reconfigure({ plugins: editor.extensionManager.plugins }))
   editors.push(editor)
   return editor
 }

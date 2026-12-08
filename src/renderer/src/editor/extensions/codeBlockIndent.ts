@@ -1,5 +1,5 @@
 import { Extension, type Editor } from '@tiptap/core'
-import { TextSelection } from '@tiptap/pm/state'
+import { Plugin, TextSelection } from '@tiptap/pm/state'
 
 export const CODE_BLOCK_TAB_SIZE = 4
 
@@ -136,10 +136,16 @@ export const CodeBlockIndent = Extension.create({
   name: 'codeBlockIndent',
   priority: 110,
 
-  addKeyboardShortcuts() {
-    return {
-      Tab: ({ event }) => isImeCompositionEvent(event) ? false : handleCodeBlockIndent(this.editor, 1),
-      'Shift-Tab': ({ event }) => isImeCompositionEvent(event) ? false : handleCodeBlockIndent(this.editor, -1),
-    }
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        props: {
+          handleKeyDown: (_view, event) => {
+            if (event.key !== 'Tab' || isImeCompositionEvent(event)) return false
+            return handleCodeBlockIndent(this.editor, event.shiftKey ? -1 : 1)
+          },
+        },
+      }),
+    ]
   },
 })

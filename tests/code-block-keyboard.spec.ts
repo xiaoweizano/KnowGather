@@ -7,12 +7,13 @@ import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
 import { CodeBlockNavigation } from '../src/renderer/src/editor/extensions/codeBlockNavigation'
 import { ListKeyboard } from '../src/renderer/src/editor/extensions/listKeyboard'
+import { CodeBlockIndent } from '../src/renderer/src/editor/extensions/codeBlockIndent'
 
 const editors: Editor[] = []
 
 function createEditor(content: JSONContent, extraExtensions: Extension[] = []): Editor {
   const editor = new Editor({
-    extensions: [StarterKit.configure({ codeBlock: { enableTabIndentation: false, exitOnTripleEnter: false, exitOnArrowUp: false } }), ListKeyboard, CodeBlockNavigation, ...extraExtensions],
+    extensions: [StarterKit.configure({ codeBlock: { enableTabIndentation: false, exitOnTripleEnter: false, exitOnArrowUp: false } }), ListKeyboard, CodeBlockNavigation, CodeBlockIndent, ...extraExtensions],
     content,
   })
   // Headless tests do not automatically apply extension plugins to EditorState.
@@ -21,15 +22,19 @@ function createEditor(content: JSONContent, extraExtensions: Extension[] = []): 
   return editor
 }
 
-function pressKey(editor: Editor, key: string): boolean {
+function pressKey(
+  editor: Editor,
+  key: string,
+  options: { shiftKey?: boolean; isComposing?: boolean; keyCode?: number } = {},
+): boolean {
   const event = {
     key,
     altKey: false,
     ctrlKey: false,
     metaKey: false,
-    shiftKey: false,
-    isComposing: false,
-    keyCode: 0,
+    shiftKey: options.shiftKey ?? false,
+    isComposing: options.isComposing ?? false,
+    keyCode: options.keyCode ?? 0,
     preventDefault() {},
     stopPropagation() {},
   } as unknown as KeyboardEvent
@@ -122,6 +127,35 @@ describe('code block keyboard navigation', () => {
     expect(editor.state.doc.child(0).type.name).toBe('codeBlock')
     expect(editor.state.doc.child(1).type.name).toBe('paragraph')
     expect(editor.state.selection.$from.parent.type.name).toBe('paragraph')
+  })
+})
+
+
+describe('code block indentation', () => {
+  it('indents at the caret with Tab', () => {
+    const editor = createEditor(codeDocument('abc'))
+    editor.commands.setTextSelection(2)
+
+    expect(pressKey(editor, 'Tab')).toBe(true)
+    expect(editor.state.doc.child(0).textContent).toBe('a    bc')
+  })
+
+  it('outdents the current line with Shift-Tab', () => {
+    const editor = createEditor(codeDocument('    abc'))
+    editor.commands.setTextSelection(8)
+
+    expect(pressKey(editor, 'Tab', { shiftKey: true })).toBe(true)
+    expect(editor.state.doc.child(0).textContent).toBe('abc')
+  })
+
+  it('does not consume Tab while an IME candidate is being confirmed', () => {
+    const editor = createEditor(codeDocument('abc'))
+    editor.commands.setTextSelection(2)
+
+    expect(pressKey(editor, 'Tab', { isComposing: true })).toBe(false)
+    expect(editor.state.doc.child(0).textContent).toBe('abc')
+    expect(pressKey(editor, 'Tab', { keyCode: 229 })).toBe(false)
+    expect(editor.state.doc.child(0).textContent).toBe('abc')
   })
 })
 

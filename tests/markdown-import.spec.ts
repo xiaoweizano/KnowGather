@@ -19,8 +19,7 @@ describe('markdown to html', () => {
 
   it('converts indented code blocks without parsing their Markdown', () => {
     const html = markdownToHtml('    **literal** <tag>\n\n\tconst value = 1')
-    expect(html).toContain('<pre><code>**literal** &lt;tag&gt;</code></pre>')
-    expect(html).toContain('<pre><code>const value = 1</code></pre>')
+    expect(html).toContain('<pre><code>**literal** &lt;tag&gt;\n\nconst value = 1</code></pre>')
     expect(html).not.toContain('<strong>')
   })
 

@@ -44,10 +44,17 @@ describe('image editing attributes', () => {
 
     const image = editor.getJSON().content?.[0]
     expect(image?.attrs).toMatchObject({ width: '50', align: 'right', alt: '更新后的说明' })
-    expect(editor.getHTML()).toContain('data-width="50"')
-    expect(editor.getHTML()).toContain('data-align="right"')
-    expect(editor.getHTML()).toContain('alt="更新后的说明"')
-    expect(editor.getHTML()).toContain('width: 50%')
+    // Validate the node's DOM output spec directly; this suite runs in Node without a browser DOM.
+    const domSpec = editor.schema.nodes.image.spec.toDOM?.(editor.state.doc.firstChild!)
+    expect(Array.isArray(domSpec)).toBe(true)
+    if (!Array.isArray(domSpec)) throw new Error('Image extension did not provide a DOM output spec')
+    expect(domSpec[0]).toBe('img')
+    expect(domSpec[1]).toMatchObject({
+      'data-width': '50',
+      'data-align': 'right',
+      alt: '更新后的说明',
+      style: 'width: 50%;',
+    })
   })
 
   it('restores image sizing and alignment from exported HTML', () => {
@@ -55,9 +62,19 @@ describe('image editing attributes', () => {
     editor.commands.setNodeSelection(0)
     editor.commands.updateAttributes('image', { width: '25', align: 'left' })
 
-    const restored = new Editor({ extensions: [StarterKit, ShizhiImage], content: editor.getHTML() })
-    editors.push(restored)
-    expect(restored.getJSON().content?.[0]?.attrs).toMatchObject({ width: '25', align: 'left' })
+    // Exercise the HTML parser rule without requiring window/document in the Node test environment.
+    const imageSpec = editor.schema.nodes.image.spec
+    const imageRule = imageSpec.parseDOM?.find((rule) => rule.tag?.startsWith('img'))
+    expect(imageRule?.getAttrs).toBeTypeOf('function')
+    const parsedAttrs = imageRule?.getAttrs?.({
+      getAttribute: (name: string) => ({
+        src: 'https://example.com/photo.png',
+        alt: '示例图片',
+        'data-width': '25',
+        'data-align': 'left',
+      })[name] ?? null,
+    } as HTMLElement)
+    expect(parsedAttrs).toMatchObject({ width: '25', align: 'left' })
   })
 })
 

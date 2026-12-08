@@ -23,6 +23,7 @@ import {
 import {
   ALIGN_ITEMS,
   INSERT_MENU_ITEMS,
+  INDENT_ITEMS,
   LINE_HEIGHT_OPTIONS,
   LIST_ITEMS,
   MORE_TOOLBAR_ITEMS,
@@ -455,6 +456,10 @@ const linkAnchor = computed(() => (
       <!-- The bar's own checklist entry; the slash menu offers the same command. -->
       <button type="button" class="toolbar-button" :class="{ active: isItemActive(LIST_ITEMS[2]!) }" :title="t('editor.taskList')" :aria-label="t('editor.taskList')" @mousedown.prevent @click="runItem(LIST_ITEMS[2]!)">
         <AppIcon name="checkSquare" :size="19" />
+      </button>
+
+      <button v-for="item in INDENT_ITEMS" :key="item.key" type="button" class="toolbar-button" :class="{ active: isItemActive(item) }" :disabled="isItemDisabled(item)" :title="tooltip(item)" :aria-label="t(item.labelKey)" @mousedown.prevent @click="runItem(item)">
+        <AppIcon :name="item.icon" :size="19" />
       </button>
 
 

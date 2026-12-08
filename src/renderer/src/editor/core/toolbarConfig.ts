@@ -87,6 +87,5 @@ export const VIEW_GROUP: readonly ToolbarItem[] = [
 
 /** Rare commands; the only things left behind the "more" caret. */
 export const MORE_TOOLBAR_ITEMS: readonly ToolbarItem[] = [
-  ...INDENT_ITEMS,
   { key: 'clearFormatting', labelKey: 'editor.clearFormatting', shortcut: 'Ctrl+\\', icon: 'x', command: 'clearFormatting' },
 ]

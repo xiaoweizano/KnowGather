@@ -17,7 +17,7 @@ describe('Markdown link export', () => {
     } as unknown as TiptapDocument
 
     expect(documentToMarkdown(document))
-      .toBe('[设计稿](https://example.com/path_\(draft\))\n')
+      .toBe('[设计稿](https://example.com/path_\\(draft\\))\n')
   })
 
   it('escapes backslashes in link destinations', () => {

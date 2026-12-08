@@ -44,7 +44,7 @@ overrides:
   "prosemirror-dropcursor": "file:vendor/workspace/prosemirror-dropcursor@1.8.4"
   "prosemirror-gapcursor": "file:vendor/workspace/prosemirror-gapcursor@1.4.1"
   "prosemirror-history": "file:vendor/workspace/prosemirror-history@1.5.1"
-  "prosemirror-inputrules": "file:vendor/workspace/prosemirror-inputrules@1.7.2"
+  "prosemirror-inputrules": "file:vendor/workspace/prosemirror-inputrules@1.5.1"
   "prosemirror-keymap": "file:vendor/workspace/prosemirror-keymap@1.2.3"
   "prosemirror-model": "file:vendor/workspace/prosemirror-model@1.25.12"
   "prosemirror-schema-list": "file:vendor/workspace/prosemirror-schema-list@1.6.0"

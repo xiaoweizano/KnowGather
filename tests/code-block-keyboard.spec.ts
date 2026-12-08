@@ -6,12 +6,13 @@ import StarterKit from '@tiptap/starter-kit'
 import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
 import { CodeBlockNavigation } from '../src/renderer/src/editor/extensions/codeBlockNavigation'
+import { ListKeyboard } from '../src/renderer/src/editor/extensions/listKeyboard'
 
 const editors: Editor[] = []
 
 function createEditor(content: JSONContent, extraExtensions: Extension[] = []): Editor {
   const editor = new Editor({
-    extensions: [StarterKit.configure({ codeBlock: { enableTabIndentation: false, exitOnTripleEnter: false, exitOnArrowUp: false } }), CodeBlockNavigation, ...extraExtensions],
+    extensions: [StarterKit.configure({ codeBlock: { enableTabIndentation: false, exitOnTripleEnter: false, exitOnArrowUp: false } }), ListKeyboard, CodeBlockNavigation, ...extraExtensions],
     content,
   })
   // Headless tests do not automatically apply extension plugins to EditorState.

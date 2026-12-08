@@ -31,6 +31,7 @@ import { TableKeyboard } from '../extensions/tableKeyboard'
 import { CodeHighlight } from '../extensions/codeBlock'
 import { CodeBlockNavigation } from '../extensions/codeBlockNavigation'
 import { CodeBlockIndent } from '../extensions/codeBlockIndent'
+import { ListKeyboard } from '../extensions/listKeyboard'
 import { BlockIdentity } from '../extensions/blockIdentity'
 import { WikiLink, type WikiLinkTarget } from '../extensions/wikiLink'
 import { BlockReference, type BlockReferenceTarget } from '../extensions/blockReference'
@@ -94,6 +95,7 @@ export function createEditorExtensions(options: EditorFeatureOptions = {}) {
       undoRedo: false,
       codeBlock: { enableTabIndentation: false, exitOnTripleEnter: false, exitOnArrowUp: false },
     }),
+    ListKeyboard,
     // Register history explicitly instead of relying on StarterKit's bundled default.
     // Table commands use the same @tiptap/pm/history package to create undo boundaries.
     UndoRedo.configure({ depth: 200, newGroupDelay: 420 }),

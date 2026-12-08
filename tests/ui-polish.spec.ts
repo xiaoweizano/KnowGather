@@ -264,7 +264,7 @@ describe('focus, theme and companion preferences', () => {
     const home = await readFile(new URL('../src/renderer/src/components/HomePage.vue', import.meta.url), 'utf8')
     expect(home).toContain('companionMemory.value = { action, at: Date.now() }')
     expect(home).toContain('4 * 60 * 1000')
-    expect(home).toContain('if (!companionMemory.value && !['welcome', 'welcomeLong'].includes(ambientMood.value))')
+    expect(home).toContain(`if (!companionMemory.value && !['welcome', 'welcomeLong'].includes(ambientMood.value))`)
     expect(home).toContain('v-if="companionMemoryHint"')
     expect(home).not.toContain("companionInteraction.value = 'idle'\n    markCompanionActivity()")
   })

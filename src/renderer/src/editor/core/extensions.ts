@@ -8,6 +8,7 @@ import Link from '@tiptap/extension-link'
 // by that copy cannot be merged with ours — ProseMirror throws while diffing,
 // and every command (toolbar included) dies silently.
 import { Placeholder } from '@tiptap/extensions/placeholder'
+import { UndoRedo } from '@tiptap/extensions/undo-redo'
 import { TextStyle } from '@tiptap/extension-text-style'
 import { FontSize } from '@tiptap/extension-text-style/font-size'
 import Color from '@tiptap/extension-color'
@@ -89,9 +90,12 @@ export function createEditorExtensions(options: EditorFeatureOptions = {}) {
       heading: { levels: [1, 2, 3, 4, 5, 6] },
       link: false,
       underline: false,
-      undoRedo: { depth: 200, newGroupDelay: 420 },
+      undoRedo: false,
       codeBlock: { enableTabIndentation: false },
     }),
+    // Register history explicitly instead of relying on StarterKit's bundled default.
+    // Table commands use the same @tiptap/pm/history package to create undo boundaries.
+    UndoRedo.configure({ depth: 200, newGroupDelay: 420 }),
     Underline,
     Link.configure({
       openOnClick: false,

@@ -60,6 +60,15 @@ describe('markdown to html', () => {
     expect(html).toContain('<img src="https://example.com/a.png" alt="图">')
   })
 
+  it('escapes quotes in link and image attributes', () => {
+    const html = markdownToHtml('[链接](https://example.com/\" onmouseover=\"alert(1)) ![图片\" onerror=\"alert(1)](https://example.com/image.png)')
+
+    expect(html).toContain('href="https://example.com/&quot; onmouseover=&quot;alert(1)"')
+    expect(html).toContain('alt="图片&quot; onerror=&quot;alert(1)"')
+    expect(html).not.toContain('href="https://example.com/\" onmouseover=')
+    expect(html).not.toContain('alt="图片\" onerror=')
+  })
+
   it('converts horizontal rules', () => {
     expect(markdownToHtml('上文\n\n---\n\n下文')).toContain('<hr>')
   })

@@ -87,10 +87,10 @@ describe('growing a table', () => {
   it('keeps table growth as its own undo event between typing bursts', () => {
     const editor = createEditor()
     editor.commands.setTextSelection(1)
-    editor.commands.insertContent('甲')
+    editor.commands.insertText('甲')
     expect(appendTableRow(editor)).toBe(true)
     expect(dims(editor)).toEqual({ rows: 3, columns: 2 })
-    editor.commands.insertContent('乙')
+    editor.commands.insertText('乙')
     expect(editor.commands.undo()).toBe(true)
     expect(editor.state.doc.textContent).not.toContain('乙')
     expect(editor.commands.undo()).toBe(true)
@@ -160,7 +160,7 @@ describe('deleting an empty table', () => {
       if (node.type.name === 'table') found = { node, pos }
       return true
     })
-    editor.commands.setTextSelection(found!.pos + 3)
+    editor.commands.setTextSelection(found!.pos + 4)
     // Fill nothing: the fixture cells hold letters, so this is NOT empty.
     expect(deleteEmptyTableOnBackspace(editor)).toBe(false)
     expect(editor.state.doc.child(1).type.name).toBe('table')
@@ -182,7 +182,7 @@ describe('deleting an empty table', () => {
     })
     expect(table).not.toBeNull()
     // Caret before the first cell's content.
-    editor.commands.setTextSelection(table!.pos + 3)
+    editor.commands.setTextSelection(table!.pos + 4)
     expect(deleteEmptyTableOnBackspace(editor)).toBe(true)
     const names: string[] = []
     editor.state.doc.forEach((node) => names.push(node.type.name))
@@ -293,6 +293,12 @@ describe('deleting an empty table', () => {
 
 
 describe('table undo and redo', () => {
+  it('registers a single ProseMirror undo-redo history extension', () => {
+    const editor = createEditor()
+    expect(editor.extensionManager.extensions.filter((extension) => extension.name === 'undoRedo')).toHaveLength(1)
+    expect(editor.commands.undo()).toBe(false)
+  })
+
   it('restores the previous dimensions when an appended row is undone', () => {
     const editor = createEditor()
     selectCell(editor, 0, 0)

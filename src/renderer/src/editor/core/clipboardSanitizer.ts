@@ -81,7 +81,7 @@ function preserveCodeLanguageClass(html: string): string {
         /\s+class\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i,
         '',
       )
-      return \`<\${name}\${cleanAttributes}>\`
+      return '<' + name + cleanAttributes + '>'
     },
   )
 
@@ -103,7 +103,7 @@ function preserveCodeLanguageClass(html: string): string {
         /\s+class\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i,
         '',
       )
-      return \`<code\${cleanAttributes}\${languageClass ? \` class="\${languageClass}"\` : ''}>\`
+      return '<code' + cleanAttributes + (languageClass ? ' class="' + languageClass + '"' : '') + '>'
     },
   )
 }

@@ -331,7 +331,7 @@ describe('table undo and redo', () => {
       return true
     })
     expect(table).not.toBeNull()
-    editor.commands.setTextSelection(table!.pos + 3)
+    editor.commands.setTextSelection(table!.pos + 4)
 
     expect(deleteEmptyTableOnBackspace(editor)).toBe(true)
     expect(editor.state.doc.content.content.some((node) => node.type.name === 'table')).toBe(false)

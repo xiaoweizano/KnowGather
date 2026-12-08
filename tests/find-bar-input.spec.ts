@@ -19,7 +19,9 @@ describe('find bar input behavior', () => {
 
   it('unbinds update listeners when the editor instance changes', async () => {
     const source = await readFile(findBarPath, 'utf8')
-    expect(source).toContain("boundEditor?.off('update', handleEditorUpdate)")
+    // The listener is removed only after confirming the old editor is still alive.
+    expect(source).toContain('if (boundEditor && !boundEditor.isDestroyed)')
+    expect(source).toContain("boundEditor.off('update', handleEditorUpdate)")
     expect(source).toContain('watch(() => props.editor, bindEditor, { immediate: true })')
   })
 })

@@ -103,9 +103,11 @@ describe('code block keyboard navigation', () => {
 
     pressKey(editor, 'ArrowUp')
 
-    expect(editor.state.doc.childCount).toBe(2)
+    // TrailingNode keeps an empty paragraph at the document end as well.
+    expect(editor.state.doc.childCount).toBe(3)
     expect(editor.state.doc.child(0).type.name).toBe('paragraph')
     expect(editor.state.doc.child(1).type.name).toBe('codeBlock')
+    expect(editor.state.doc.child(2).type.name).toBe('paragraph')
     expect(editor.state.selection.$from.parent.type.name).toBe('paragraph')
   })
 

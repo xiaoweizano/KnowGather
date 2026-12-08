@@ -17,13 +17,14 @@ describe('editor toolbar hierarchy', () => {
     expect(toolbar).not.toContain('toolbar-group-insert')
   })
 
-  it('keeps indentation and format painter available from the overflow menu', async () => {
+  it('keeps indentation on the primary toolbar and format painter in the overflow menu', async () => {
     const [config, toolbar] = await Promise.all([
       readFile(configPath, 'utf8'),
       readFile(toolbarPath, 'utf8'),
     ])
 
-    expect(config).toContain('...INDENT_ITEMS')
+    expect(config).toContain('export const INDENT_ITEMS')
+    expect(toolbar).toContain('v-for="item in INDENT_ITEMS"')
     expect(toolbar).toContain("t('editor.toolbar.formatPainter')")
     expect(toolbar).toContain('MORE_TOOLBAR_ITEMS')
   })

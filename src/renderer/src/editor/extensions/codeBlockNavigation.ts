@@ -33,9 +33,15 @@ function exitCodeBlockAfterBlankLines(editor: Editor): boolean {
   const contentEnd = $from.end()
   const blockEnd = $from.after()
   const insertAt = blockEnd - 2
-  const transaction = state.tr
-    .delete(contentEnd - 2, contentEnd)
-    .insert(insertAt, paragraph.create())
+  const nextBlock = state.doc.nodeAt(blockEnd)
+  const transaction = state.tr.delete(contentEnd - 2, contentEnd)
+
+  // StarterKit's TrailingNode extension may already have created the paragraph
+  // after this code block. Reuse it instead of inserting a second empty one.
+  if (!nextBlock || nextBlock.type !== paragraph) {
+    transaction.insert(insertAt, paragraph.create())
+  }
+
   transaction.setSelection(TextSelection.create(transaction.doc, insertAt + 1))
 
   view.dispatch(transaction)

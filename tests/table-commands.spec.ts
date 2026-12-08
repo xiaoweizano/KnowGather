@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { closeHistory } from '@tiptap/pm/history'
+import { closeHistory, undoDepth } from '@tiptap/pm/history'
 import { createEditorExtensions } from '../src/renderer/src/editor/core/extensions'
 import {
   appendTableColumn,
@@ -304,6 +304,8 @@ describe('table undo and redo', () => {
     editor.commands.setTextSelection(1)
     editor.view.dispatch(editor.state.tr.insertText('测试'))
     expect(editor.state.doc.textContent).toContain('测试')
+    const historyPlugins = editor.state.plugins.map((plugin) => plugin.key).filter((key) => key.includes('history'))
+    expect(undoDepth(editor.state), `undo depth=${undoDepth(editor.state)}; plugins=${historyPlugins.join(',')}`).toBeGreaterThan(0)
     expect(editor.commands.undo()).toBe(true)
     expect(editor.state.doc.textContent).not.toContain('测试')
     expect(editor.commands.redo()).toBe(true)

@@ -1,6 +1,7 @@
 packages:
   - .
   - vendor/workspace/*
+  - '!vendor/workspace/esbuild__win32-x64@0.25.12'
 linkWorkspacePackages: true
 overrides:
   "@vue/devtools-api": "file:vendor/vue-devtools-api"
@@ -19,7 +20,6 @@ overrides:
   "entities": "file:vendor/workspace/entities@7.0.1"
   "es-module-lexer": "file:vendor/workspace/es-module-lexer@1.7.0"
   "esbuild": "file:vendor/workspace/esbuild@0.25.12"
-  "@esbuild/win32-x64": "file:vendor/workspace/esbuild__win32-x64@0.25.12"
   "estree-walker": "file:vendor/workspace/estree-walker@2.0.2"
   "expect-type": "file:vendor/workspace/expect-type@1.4.0"
   "fdir": "file:vendor/workspace/fdir@6.5.0"
@@ -44,7 +44,7 @@ overrides:
   "prosemirror-dropcursor": "file:vendor/workspace/prosemirror-dropcursor@1.8.4"
   "prosemirror-gapcursor": "file:vendor/workspace/prosemirror-gapcursor@1.4.1"
   "prosemirror-history": "file:vendor/workspace/prosemirror-history@1.5.1"
-  "prosemirror-inputrules": "file:vendor/workspace/prosemirror-inputrules@1.5.1"
+  "prosemirror-inputrules": "file:vendor/workspace/prosemirror-inputrules@1.7.2"
   "prosemirror-keymap": "file:vendor/workspace/prosemirror-keymap@1.2.3"
   "prosemirror-model": "file:vendor/workspace/prosemirror-model@1.25.12"
   "prosemirror-schema-list": "file:vendor/workspace/prosemirror-schema-list@1.6.0"
@@ -116,7 +116,7 @@ overrides:
   "@vitest/pretty-format": "file:vendor/workspace/vitest__pretty-format@3.2.7"
   "@vitest/runner": "file:vendor/workspace/vitest__runner@3.2.7"
   "@vitest/snapshot": "file:vendor/workspace/vitest__snapshot@3.2.7"
-  "@vitest/spy": "file:vendor/workspace/vitest__spy@3.2.7"
+  "@vitest/spy": "file:vendor/workspace/vitest__spy@4.0.6"
   "@vitest/utils": "file:vendor/workspace/vitest__utils@3.2.7"
   "vue": "file:vendor/workspace/vue@3.5.45"
   "@vue/compiler-core": "file:vendor/workspace/vue__compiler-core@3.5.45"

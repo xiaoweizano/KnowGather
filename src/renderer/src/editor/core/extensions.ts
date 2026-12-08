@@ -65,8 +65,17 @@ export interface EditorFeatureOptions {
  * True when the node at `pos` sits inside a table cell, so the body
  * placeholder stays out of grids.
  */
-function isInsideTable(editor: Editor, pos: number): boolean {
-  const $pos = editor.state.doc.resolve(Math.max(0, pos))
+export function isInsideTable(editor: Editor, pos: number): boolean {
+  // Placeholder decorations are recalculated while ProseMirror is applying a
+  // transaction. During that window editor.state can still refer to the
+  // previous document, while the position belongs to the document being
+  // decorated. A newly inserted table can therefore report a position beyond
+  // the old document's content size. Treat that transient position as outside
+  // a table instead of letting Node.resolve throw and abort the transaction.
+  const doc = editor.state.doc
+  if (!Number.isInteger(pos) || pos < 0 || pos > doc.content.size) return false
+
+  const $pos = doc.resolve(pos)
   for (let depth = $pos.depth; depth > 0; depth -= 1) {
     if ($pos.node(depth).type.name === 'table') return true
   }

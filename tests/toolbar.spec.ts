@@ -22,7 +22,10 @@ function createEditor(text = '知识管理'): Editor {
     extensions: createEditorExtensions(),
     content: {
       type: 'doc',
-      content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+      content: [{
+        type: 'paragraph',
+        ...(text ? { content: [{ type: 'text', text }] } : {}),
+      }],
     },
   })
 }

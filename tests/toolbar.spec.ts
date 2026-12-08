@@ -89,7 +89,7 @@ describe('formatting commands', () => {
     expect(editor.commands.undo()).toBe(true)
     expect(editor.state.doc.textContent).toBe('甲')
     expect(editor.commands.undo()).toBe(true)
-    expect(editor.getAttributes('textStyle').color).toBeNull()
+    expect(editor.getAttributes('textStyle').color).toBeUndefined()
     expect(editor.commands.undo()).toBe(true)
     expect(editor.state.doc.textContent).toBe('')
 

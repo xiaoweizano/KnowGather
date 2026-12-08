@@ -18,23 +18,6 @@ describe('code block highlighting limits', () => {
     expect(Number.isFinite(MAX_HIGHLIGHTED_DOCUMENT_CODE_LENGTH)).toBe(true)
     expect(MAX_HIGHLIGHTED_DOCUMENT_CODE_LENGTH).toBe(100_000)
   })
-
-  it('checks StepMaps when an ordinary paragraph is edited', () => {
-    const transaction = EditorState.create({ doc }).tr.insertText('!', 2)
-    expect(mappingTouchesCodeBlock(transaction, doc)).toBe(false)
-  })
-
-  it('checks StepMaps when code content is edited', () => {
-    const transaction = EditorState.create({ doc }).tr.insertText('!', 18)
-    expect(mappingTouchesCodeBlock(transaction, doc)).toBe(true)
-  })
-
-  it('uses each intermediate document for multi-step transactions', () => {
-    const transaction = EditorState.create({ doc }).tr
-      .insertText('!', 2)
-      .insertText('x', 19)
-    expect(mappingTouchesCodeBlock(transaction, doc)).toBe(true)
-  })
 })
 
 describe('code block highlighting invalidation', () => {
@@ -82,5 +65,4 @@ describe('code block highlighting invalidation', () => {
       .insertText('x', 19)
     expect(mappingTouchesCodeBlock(transaction, doc)).toBe(true)
   })
-
 })

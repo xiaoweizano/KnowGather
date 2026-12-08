@@ -116,7 +116,7 @@ overrides:
   "@vitest/pretty-format": "file:vendor/workspace/vitest__pretty-format@3.2.7"
   "@vitest/runner": "file:vendor/workspace/vitest__runner@3.2.7"
   "@vitest/snapshot": "file:vendor/workspace/vitest__snapshot@3.2.7"
-  "@vitest/spy": "file:vendor/workspace/vitest__spy@4.0.6"
+  "@vitest/spy": "file:vendor/workspace/vitest__spy@3.2.7"
   "@vitest/utils": "file:vendor/workspace/vitest__utils@3.2.7"
   "vue": "file:vendor/workspace/vue@3.5.45"
   "@vue/compiler-core": "file:vendor/workspace/vue__compiler-core@3.5.45"

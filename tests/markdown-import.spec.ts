@@ -33,6 +33,9 @@ describe('markdown to html', () => {
     const ordered = markdownToHtml('1. 第一步\n2. 第二步')
     expect(ordered).toContain('<ol>')
 
+    const mixed = markdownToHtml('- 苹果\n1. 第二项\n2. 第三项')
+    expect(mixed).toContain('<ul><li><p>苹果</p></li></ul>\n<ol><li><p>第二项</p></li><li><p>第三项</p></li></ol>')
+
     const tasks = markdownToHtml('- [x] 已完成\n- [ ] 待办')
     expect(tasks).toContain('data-type="taskList"')
     expect(tasks).toContain('data-checked="true"')

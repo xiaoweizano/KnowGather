@@ -74,22 +74,39 @@ function sanitizeWithoutDom(html: string): string {
 
 /** Keep only the language class understood by Tiptap's code-block parser. */
 function preserveCodeLanguageClass(html: string): string {
-  const withoutOtherClasses = html.replace(/<(?!code\\b)([a-z][\\w:-]*)\\b([^>]*)>/gi, (_tag, name: string, attributes: string) => {
-    return `<${name}${attributes.replace(/\\s+class\\s*=\\s*(?:\\\"[^\\\"]*\\\"|'[^']*'|[^\\s>]+)/i, '')}>`
-  })
-  return withoutOtherClasses.replace(/<code\\b([^>]*)>/gi, (_tag, rawAttributes: string, offset: number, source: string) => {
-    // Language classes are meaningful only on code blocks. An inline <code>
-    // pasted from a web page must not smuggle arbitrary styling classes in.
-    const before = source.slice(0, offset).toLowerCase()
-    const insidePre = before.lastIndexOf('<pre') > before.lastIndexOf('</pre')
-    const match = rawAttributes.match(/\\bclass\\s*=\\s*(?:\\\"([^\\\"]*)\\\"|'([^']*)'|([^\\s>]+))/i)
-    const classValue = match?.[1] ?? match?.[2] ?? match?.[3] ?? ''
-    const languageClass = insidePre
-      ? classValue.split(/\\s+/).find((value) => /^language-[a-zA-Z0-9_+-]+$/.test(value))
-      : undefined
-    const attributes = rawAttributes.replace(/\\s+class\\s*=\\s*(?:\\\"[^\\\"]*\\\"|'[^']*'|[^\\s>]+)/i, '')
-    return `<code${attributes}${languageClass ? ` class=\\\"${languageClass}\\\"` : ''}>`
-  })
+  const withoutOtherClasses = html.replace(
+    /<(?!code\\b)([a-z][\\w:-]*)\\b([^>]*)>/gi,
+    (_tag, name: string, attributes: string) => {
+      const cleanAttributes = attributes.replace(
+        /\\s+class\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s>]+)/i,
+        '',
+      )
+      return `<${name}${cleanAttributes}>`
+    },
+  )
+
+  return withoutOtherClasses.replace(
+    /<code\\b([^>]*)>/gi,
+    (_tag, rawAttributes: string, offset: number, source: string) => {
+      // A language class is meaningful only when this code element is inside
+      // an open <pre>. Inline code from a web page must lose its class.
+      const before = source.slice(0, offset).toLowerCase()
+      const insidePre = before.lastIndexOf('<pre') > before.lastIndexOf('</pre')
+      const classMatch = rawAttributes.match(
+        /\\bclass\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/i,
+      )
+      const classValue = classMatch?.[1] ?? classMatch?.[2] ?? classMatch?.[3] ?? ''
+      const languageClass = insidePre
+        ? classValue.split(/\\s+/).find((value) => /^language-[a-zA-Z0-9_+-]+$/.test(value))
+        : undefined
+      const cleanAttributes = rawAttributes.replace(
+        /\\s+class\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s>]+)/i,
+        '',
+      )
+      return `<code${cleanAttributes}${languageClass ? ` class="${languageClass}"` : ''}>`
+    },
+  )
+}
 }
 
 function sanitizeTag(rawTag: string, rawName: string): string {

@@ -36,4 +36,20 @@ describe('Markdown link export', () => {
     expect(documentToMarkdown(document))
       .toBe('[文档](https://example.com/a\\\\b)\n')
   })
+
+  it('preserves hard breaks inside paragraphs', () => {
+    const document = {
+      type: 'doc',
+      content: [{
+        type: 'paragraph',
+        content: [
+          { type: 'text', text: '第一行' },
+          { type: 'hardBreak' },
+          { type: 'text', text: '第二行' },
+        ],
+      }],
+    } as unknown as TiptapDocument
+
+    expect(documentToMarkdown(document)).toBe('第一行  \n第二行\n')
+  })
 })

@@ -127,7 +127,9 @@ function renderChildren(nodes: readonly TiptapNode[], depth: number): string {
 }
 
 function renderInline(nodes: readonly TiptapNode[]): string {
-  return nodes.map((node) => applyMarks(escapeMarkdown(node.text ?? ''), node.marks ?? [])).join('')
+  return nodes.map((node) => node.type === 'hardBreak'
+    ? '  \n'
+    : applyMarks(escapeMarkdown(node.text ?? ''), node.marks ?? [])).join('')
 }
 
 function applyMarks(text: string, marks: readonly TiptapMark[]): string {

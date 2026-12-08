@@ -141,7 +141,7 @@ function applyMarks(text: string, marks: readonly TiptapMark[]): string {
     else if (mark.type === 'subscript') result = `<sub>${result}</sub>`
     else if (mark.type === 'superscript') result = `<sup>${result}</sup>`
     else if (mark.type === 'link' && typeof mark.attrs?.href === 'string') {
-      result = `[${result}](${mark.attrs.href})`
+      result = `[${result}](${escapeMarkdownDestination(mark.attrs.href)})`
     }
   }
   return result
@@ -176,6 +176,10 @@ function renderTable(node: TiptapNode): string {
     const output = `| ${padded.join(' | ')} |`
     return index === 0 ? `${output}\n| ${Array(columnCount).fill('---').join(' | ')} |` : output
   }).join('\n')
+}
+
+function escapeMarkdownDestination(value: string): string {
+  return value.replace(/([\\()])/g, '\\$1')
 }
 
 function escapeMarkdown(value: string): string {

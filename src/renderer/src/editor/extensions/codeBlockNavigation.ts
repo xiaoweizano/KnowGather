@@ -1,4 +1,4 @@
-import { Extension } from '@tiptap/core'
+import { Extension, type Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 
 /**
@@ -18,7 +18,7 @@ export const CodeBlockNavigation = Extension.create({
   },
 })
 
-function exitCodeBlockAfterBlankLines(editor: Parameters<typeof exitCodeBlockAtEnd>[0]): boolean {
+function exitCodeBlockAfterBlankLines(editor: Editor): boolean {
   const { state, view } = editor
   const { selection } = state
   const { $from, empty } = selection
@@ -36,13 +36,13 @@ function exitCodeBlockAfterBlankLines(editor: Parameters<typeof exitCodeBlockAtE
   const transaction = state.tr
     .delete(contentEnd - 2, contentEnd)
     .insert(insertAt, paragraph.create())
-    .setSelection(TextSelection.create(state.tr.doc, insertAt + 1))
+  transaction.setSelection(TextSelection.create(transaction.doc, insertAt + 1))
 
   view.dispatch(transaction)
   return true
 }
 
-function exitCodeBlockAtEnd(editor: Parameters<typeof exitCodeBlockAfterBlankLines>[0]): boolean {
+function exitCodeBlockAtEnd(editor: Editor): boolean {
   const { state, view } = editor
   const { $from, empty } = state.selection
   if (!empty || $from.parent.type.name !== 'codeBlock' || $from.parentOffset !== $from.parent.content.size) {
@@ -65,7 +65,7 @@ function exitCodeBlockAtEnd(editor: Parameters<typeof exitCodeBlockAfterBlankLin
   return true
 }
 
-function createParagraphBeforeFirstCodeBlock(editor: Parameters<typeof exitCodeBlockAtEnd>[0]): boolean {
+function createParagraphBeforeFirstCodeBlock(editor: Editor): boolean {
   const { state, view } = editor
   const { $from, empty } = state.selection
   if (!empty || $from.parent.type.name !== 'codeBlock' || $from.parentOffset !== 0 || $from.before() !== 0) {

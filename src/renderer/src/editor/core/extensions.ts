@@ -92,7 +92,7 @@ export function createEditorExtensions(options: EditorFeatureOptions = {}) {
       link: false,
       underline: false,
       undoRedo: false,
-      codeBlock: { enableTabIndentation: false },
+      codeBlock: { enableTabIndentation: false, exitOnTripleEnter: false, exitOnArrowUp: false },
     }),
     // Register history explicitly instead of relying on StarterKit's bundled default.
     // Table commands use the same @tiptap/pm/history package to create undo boundaries.

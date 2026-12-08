@@ -87,10 +87,10 @@ describe('growing a table', () => {
   it('keeps table growth as its own undo event between typing bursts', () => {
     const editor = createEditor()
     editor.commands.setTextSelection(1)
-    editor.commands.insertText('甲')
+    editor.view.dispatch(editor.state.tr.insertText('甲'))
     expect(appendTableRow(editor)).toBe(true)
     expect(dims(editor)).toEqual({ rows: 3, columns: 2 })
-    editor.commands.insertText('乙')
+    editor.view.dispatch(editor.state.tr.insertText('乙'))
     expect(editor.commands.undo()).toBe(true)
     expect(editor.state.doc.textContent).not.toContain('乙')
     expect(editor.commands.undo()).toBe(true)
@@ -223,7 +223,7 @@ describe('deleting an empty table', () => {
             type: 'tableRow',
             content: [{
               type: 'tableCell',
-              content: [{ type: 'horizontalRule' }],
+              content: [{ type: 'horizontalRule' }, { type: 'paragraph' }],
             }],
           }],
         }],
@@ -231,8 +231,8 @@ describe('deleting an empty table', () => {
     })
     editors.push(editor)
     const table = editor.state.doc.child(0)
-    // Place the caret in the empty paragraph generated around the block.
-    editor.commands.setTextSelection(2)
+    // Place the caret in the paragraph after the non-text block.
+    editor.commands.setTextSelection(5)
     expect(deleteEmptyTableOnBackspace(editor)).toBe(false)
     expect(table.type.name).toBe('table')
   })
@@ -297,6 +297,17 @@ describe('table undo and redo', () => {
     const editor = createEditor()
     expect(editor.extensionManager.extensions.filter((extension) => extension.name === 'undoRedo')).toHaveLength(1)
     expect(editor.commands.undo()).toBe(false)
+  })
+
+  it('records ordinary ProseMirror text transactions in undo history', () => {
+    const editor = createEditor()
+    editor.commands.setTextSelection(1)
+    editor.view.dispatch(editor.state.tr.insertText('测试'))
+    expect(editor.state.doc.textContent).toContain('测试')
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.textContent).not.toContain('测试')
+    expect(editor.commands.redo()).toBe(true)
+    expect(editor.state.doc.textContent).toContain('测试')
   })
 
   it('restores the previous dimensions when an appended row is undone', () => {

@@ -11,6 +11,8 @@ function createEditor(content: JSONContent, extraExtensions: Extension[] = []): 
     extensions: [StarterKit.configure({ codeBlock: { enableTabIndentation: false } }), ...extraExtensions],
     content,
   })
+  // Headless tests do not automatically apply extension plugins to EditorState.
+  editor.view.updateState(editor.state.reconfigure({ plugins: editor.extensionManager.plugins }))
   editors.push(editor)
   return editor
 }

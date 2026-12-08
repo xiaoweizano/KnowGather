@@ -11,7 +11,7 @@ const editors: Editor[] = []
 
 function createEditor(content: JSONContent, extraExtensions: Extension[] = []): Editor {
   const editor = new Editor({
-    extensions: [StarterKit.configure({ codeBlock: { enableTabIndentation: false } }), CodeBlockNavigation, ...extraExtensions],
+    extensions: [StarterKit.configure({ codeBlock: { enableTabIndentation: false, exitOnTripleEnter: false, exitOnArrowUp: false } }), CodeBlockNavigation, ...extraExtensions],
     content,
   })
   // Headless tests do not automatically apply extension plugins to EditorState.

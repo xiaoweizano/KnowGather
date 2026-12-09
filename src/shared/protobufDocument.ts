@@ -1,4 +1,4 @@
-import type { TiptapDocument, TiptapMark, TiptapNode } from './document'
+import type { TiptapDocument, TiptapMark, TiptapNode } from './document.js'
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()

@@ -38,7 +38,13 @@ export const CodeHighlight = Extension.create({
             if (!transaction.docChanged) return previous
             if (
               !transaction.mapping.maps.length ||
-              transaction.mapping.maps.some((map) => map.ranges.length === 0) ||
+              transaction.mapping.maps.some((map) => {
+                let hasChanges = false
+                map.forEach(() => {
+                  hasChanges = true
+                })
+                return !hasChanges
+              }) ||
               mappingTouchesCodeBlock(transaction, oldState.doc)
             ) {
               return buildDecorations(transaction.doc)
@@ -71,7 +77,10 @@ export function mappingTouchesCodeBlock(
     const afterDoc = transaction.docs[index + 1] ?? transaction.doc
     let touchesCodeBlock = false
 
-    maps[index].forEach((oldStart, oldEnd, newStart, newEnd) => {
+    const map = maps[index]
+    if (!map) continue
+
+    map.forEach((oldStart, oldEnd, newStart, newEnd) => {
       if (
         rangeTouchesCodeBlock(beforeDoc, oldStart, oldEnd) ||
         rangeTouchesCodeBlock(afterDoc, newStart, newEnd)

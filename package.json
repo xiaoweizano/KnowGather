@@ -1,6 +1,6 @@
 {
   "name": "shizhi",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "private": true,
   "description": "拾知个人知识管理桌面应用",
   "main": "out/main/index.cjs",

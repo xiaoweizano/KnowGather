@@ -59,12 +59,6 @@ export const INDENT_ITEMS: readonly ToolbarItem[] = [
 /** Line heights offered by the toolbar; a plain block follows the settings. */
 export { LINE_HEIGHTS as LINE_HEIGHT_OPTIONS } from '../extensions/blockFormat'
 
-/** Block inserts that do not already have their own button on the bar. */
-export const INSERT_GROUP: readonly ToolbarItem[] = [
-  { key: 'blockquote', labelKey: 'editor.blockquote', icon: 'quote', command: 'blockquote' },
-  { key: 'horizontalRule', labelKey: 'editor.horizontalRule', icon: 'separator', command: 'horizontalRule' },
-]
-
 /**
  * Everything reachable from the "+" menu: media, then the rich blocks.
  *
@@ -82,6 +76,8 @@ export const INSERT_MENU_ITEMS: readonly ToolbarItem[] = [
   { key: 'toggle', labelKey: 'editor.toggle', icon: 'toggle' },
   { key: 'columns', labelKey: 'editor.columns', icon: 'columns' },
   { key: 'emoji', labelKey: 'editor.emoji', icon: 'smile' },
+  { key: 'blockquote', labelKey: 'editor.blockquote', icon: 'quote', command: 'blockquote' },
+  { key: 'horizontalRule', labelKey: 'editor.horizontalRule', icon: 'separator', command: 'horizontalRule' },
 ]
 
 /** Right-hand group: view switches. Media inserts live in the "+" menu. */

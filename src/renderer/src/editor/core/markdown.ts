@@ -2,8 +2,6 @@ import type { AttachmentReference, TiptapDocument, TiptapMark, TiptapNode } from
 import { translate } from '../../i18n'
 import { richBlockPreviewText, richBlockToMarkdown } from './richBlockModel'
 
-const ALIGNMENT_ROW = ['---', '---', '---']
-
 export function documentToMarkdown(document: TiptapDocument): string {
   return document.content
     .map((node) => renderBlock(node))
@@ -92,8 +90,12 @@ function renderBlock(node: TiptapNode, depth = 0): string {
     case 'taskList':
       return `${renderTaskList(node, depth)}\n`
     case 'codeBlock': {
-      const language = typeof node.attrs?.language === 'string' ? node.attrs.language : ''
-      return `\`\`\`${language}\n${node.content?.map((child) => child.text ?? '').join('') ?? ''}\n\`\`\`\n\n`
+      const languageValue = typeof node.attrs?.language === 'string' ? node.attrs.language : ''
+      const language = /^[a-zA-Z0-9_+-]*$/.test(languageValue) ? languageValue : ''
+      const code = node.content?.map((child) => child.text ?? '').join('') ?? ''
+      const longestFence = Math.max(0, ...Array.from(code.matchAll(/`+/g), (match) => match[0].length))
+      const fence = '`'.repeat(Math.max(3, longestFence + 1))
+      return `${fence}${language}\n${code}\n${fence}\n\n`
     }
     case 'horizontalRule':
       return '---\n\n'
@@ -125,7 +127,9 @@ function renderChildren(nodes: readonly TiptapNode[], depth: number): string {
 }
 
 function renderInline(nodes: readonly TiptapNode[]): string {
-  return nodes.map((node) => applyMarks(escapeMarkdown(node.text ?? ''), node.marks ?? [])).join('')
+  return nodes.map((node) => node.type === 'hardBreak'
+    ? '  \n'
+    : applyMarks(escapeMarkdown(node.text ?? ''), node.marks ?? [])).join('')
 }
 
 function applyMarks(text: string, marks: readonly TiptapMark[]): string {
@@ -139,7 +143,7 @@ function applyMarks(text: string, marks: readonly TiptapMark[]): string {
     else if (mark.type === 'subscript') result = `<sub>${result}</sub>`
     else if (mark.type === 'superscript') result = `<sup>${result}</sup>`
     else if (mark.type === 'link' && typeof mark.attrs?.href === 'string') {
-      result = `[${result}](${mark.attrs.href})`
+      result = `[${result}](${escapeMarkdownDestination(mark.attrs.href)})`
     }
   }
   return result
@@ -168,12 +172,16 @@ function renderTable(node: TiptapNode): string {
     (row.content ?? []).map((cell) => renderChildren(cell.content ?? [], 0).trim().replace(/\n+/g, '<br>').replace(/\|/g, '\\|')),
   )
   if (rows.length === 0) return ''
-  const columnCount = Math.max(...rows.map((row) => row.length), ALIGNMENT_ROW.length)
+  const columnCount = Math.max(1, ...rows.map((row) => row.length))
   return rows.map((row, index) => {
     const padded = [...row, ...Array(Math.max(0, columnCount - row.length)).fill('')]
     const output = `| ${padded.join(' | ')} |`
-    return index === 0 ? `${output}\n| ${ALIGNMENT_ROW.concat(Array(Math.max(0, columnCount - ALIGNMENT_ROW.length)).fill('---')).join(' | ')} |` : output
+    return index === 0 ? `${output}\n| ${Array(columnCount).fill('---').join(' | ')} |` : output
   }).join('\n')
+}
+
+function escapeMarkdownDestination(value: string): string {
+  return value.replace(/([\\()])/g, '\\$1')
 }
 
 function escapeMarkdown(value: string): string {

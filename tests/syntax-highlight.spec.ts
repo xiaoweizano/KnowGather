@@ -43,6 +43,18 @@ describe('syntax highlighting', () => {
     expect(tokens.some((token) => token.kind === 'attr' && token.text === 'href')).toBe(true)
   })
 
+  it('preserves every character in closed and unterminated CSS strings', () => {
+    const samples = [
+      '.a { content: "done"; color: red; }',
+      '.a { content: "unfinished',
+      ".a { content: 'escaped\\' quote'; padding: 0; }",
+      '.a { content: "ends with slash\\',
+    ]
+    for (const code of samples) {
+      expect(highlight(code, 'css').map((token) => token.text).join('')).toBe(code)
+    }
+  })
+
   it('distinguishes css properties from selectors', () => {
     const tokens = highlight('.box { color: red; }', 'css')
     expect(tokens.map((token) => token.text).join('')).toBe('.box { color: red; }')

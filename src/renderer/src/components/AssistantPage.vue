@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
+import ShizhiMascot from './ShizhiMascot.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import ToolCallCard from './ai/ToolCallCard.vue'
 import ApprovalCard from './ai/ApprovalCard.vue'
@@ -238,7 +239,10 @@ function timeLabel(value: string): string {
           <h1 id="assistant-heading">{{ t('assistant.title') }}</h1>
           <p>{{ t('assistant.subtitle') }}</p>
         </div>
-        <span v-if="ai.config.model" class="assistant-model">{{ ai.config.model }}</span>
+        <div class="assistant-header-side">
+          <ShizhiMascot compact :mood="ai.streaming ? 'thinking' : 'idle'" />
+          <span v-if="ai.config.model" class="assistant-model">{{ ai.config.model }}</span>
+        </div>
       </header>
 
       <section v-if="!ai.configured" class="assistant-setup">
@@ -522,6 +526,18 @@ function timeLabel(value: string): string {
   margin: 0;
   color: var(--text-secondary);
   font-size: 11.5px;
+}
+
+.assistant-header-side {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.assistant-header-side :deep(.shizhi-mascot) {
+  width: 42px;
+  height: 42px;
 }
 
 .assistant-model {

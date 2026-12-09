@@ -3,7 +3,8 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type { Editor } from '@tiptap/core'
 import AppIcon from '../../components/AppIcon.vue'
 import { useI18n } from '../../i18n/useI18n'
-import { collectTextSegments, findMatches, type FindMatch } from '../core/findReplace'
+import { collectTextSegments, findMatches, replaceMatches, type FindMatch } from '../core/findReplace'
+import { setFindHighlights } from '../extensions/findHighlights'
 
 /**
  * The find-and-replace bar over the editor canvas.
@@ -43,6 +44,7 @@ function refresh(): void {
     wholeWord: wholeWord.value,
   })
   if (activeIndex.value >= matches.value.length) activeIndex.value = 0
+  setFindHighlights(editor, matches.value, activeIndex.value)
 }
 
 /** Selects the active match and scrolls it into view. */
@@ -51,8 +53,11 @@ function focusActive(): void {
   const match = matches.value[activeIndex.value]
   // The editor can be destroyed while the bar is still mounted (navigation);
   // `commands` throws once that has happened.
-  if (!editor || editor.isDestroyed || !match) return
-  editor.chain().focus().setTextSelection({ from: match.from, to: match.to }).scrollIntoView().run()
+  if (!editor || editor.isDestroyed) return
+  setFindHighlights(editor, matches.value, activeIndex.value)
+  if (!match) return
+  editor.commands.setTextSelection({ from: match.from, to: match.to })
+  editor.view.dispatch(editor.state.tr.scrollIntoView())
 }
 
 function step(direction: 1 | -1): void {
@@ -65,21 +70,21 @@ function replaceActive(): void {
   const editor = props.editor
   const match = matches.value[activeIndex.value]
   if (!editor || editor.isDestroyed || !match) return
-  editor.chain().focus().insertContentAt({ from: match.from, to: match.to }, replacement.value).run()
+  editor.commands.insertContentAt({ from: match.from, to: match.to }, replacement.value)
   // The insert invalidates every later position; recompute before advancing.
   refresh()
   focusActive()
+  queryInput.value?.focus()
 }
 
 function replaceAll(): void {
   const editor = props.editor
   if (!editor || editor.isDestroyed || !matches.value.length) return
-  // Bottom-up so earlier ranges keep their positions as later text grows or
-  // shrinks; each insert is its own transaction, which keeps undo granular.
-  for (const match of [...matches.value].reverse()) {
-    editor.commands.insertContentAt({ from: match.from, to: match.to }, replacement.value)
-  }
+  // Bottom-up replacement keeps positions stable and a single transaction
+  // makes the whole operation one predictable undo step.
+  replaceMatches(editor, matches.value, replacement.value)
   refresh()
+  queryInput.value?.focus()
 }
 
 /** Keeps the match list in step with the document while the bar is open. */
@@ -87,14 +92,28 @@ function handleEditorUpdate(): void {
   refresh()
 }
 
+let boundEditor: Editor | null = null
+function bindEditor(editor: Editor | null): void {
+  if (boundEditor && !boundEditor.isDestroyed) {
+    setFindHighlights(boundEditor, [], 0)
+    boundEditor.off('update', handleEditorUpdate)
+  }
+  boundEditor = editor
+  boundEditor?.on('update', handleEditorUpdate)
+  refresh()
+}
+
 function close(): void {
+  if (props.editor && !props.editor.isDestroyed) setFindHighlights(props.editor, [], 0)
   emit('close')
   // A destroyed editor throws from `commands`, so the focus is best-effort.
   if (props.editor && !props.editor.isDestroyed) props.editor.commands.focus()
 }
 
 function handleKeydown(event: KeyboardEvent): void {
-  if (event.isComposing) return
+  // Some Windows IME/browser combinations report keyCode 229 while committing
+  // a composition even when isComposing is already false.
+  if (event.isComposing || event.keyCode === 229) return
   if (event.key === 'Escape') {
     event.preventDefault()
     close()
@@ -123,13 +142,9 @@ watch([caseSensitive, wholeWord], () => {
   refresh()
 })
 
-watch(() => props.editor, (editor) => {
-  editor?.on('update', handleEditorUpdate)
-}, { immediate: true })
+watch(() => props.editor, bindEditor, { immediate: true })
 
-onBeforeUnmount(() => {
-  props.editor?.off('update', handleEditorUpdate)
-})
+onBeforeUnmount(() => bindEditor(null))
 </script>
 
 <template>

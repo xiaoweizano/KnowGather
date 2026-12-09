@@ -147,7 +147,7 @@ describe('shell tool', () => {
   it('kills a command that outlives its timeout', async () => {
     const started = Date.now()
     const output = await findTool('run_command').execute(
-      { command: 'sleep 30', timeoutMs: 1000 },
+      { command: 'node -e "setTimeout(() => {}, 30000)"', timeoutMs: 1000 },
       context(),
     )
     expect(output).toContain('超时')

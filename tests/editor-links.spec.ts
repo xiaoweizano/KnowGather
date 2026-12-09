@@ -35,6 +35,7 @@ describe('link href normalisation', () => {
     expect(normalizeLinkHref('  www.baidu.com ')).toBe('https://www.baidu.com')
     expect(normalizeLinkHref('https://example.com/a')).toBe('https://example.com/a')
     expect(normalizeLinkHref('mailto:hi@example.com')).toBe('mailto:hi@example.com')
+    expect(normalizeLinkHref('tel:+1-408-555-0100')).toBe('tel:+1-408-555-0100')
     expect(normalizeLinkHref('#section')).toBe('#section')
     expect(normalizeLinkHref('/docs/a')).toBe('/docs/a')
     expect(normalizeLinkHref('   ')).toBe('')
@@ -98,6 +99,8 @@ describe('link labels', () => {
     expect(linkLabelFromHref('https://example.com/docs/guide/')).toBe('example.com/docs/guide')
     expect(linkLabelFromHref('https://example.com/search?q=1')).toBe('example.com/search?q=1')
     expect(linkLabelFromHref('mailto:hi@example.com')).toBe('hi@example.com')
+    expect(linkLabelFromHref('mailto:bad%ZZaddress')).toBe('bad%ZZaddress')
+    expect(linkLabelFromHref('mailto:%E0%A4%A')).toBe('%E0%A4%A')
   })
 
   it('falls back to the address when it cannot be parsed', () => {

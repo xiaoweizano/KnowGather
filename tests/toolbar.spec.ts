@@ -1,24 +1,33 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
 import { createEditorExtensions } from '../src/renderer/src/editor/core/extensions'
-import { applyFormatSnapshot, captureFormatSnapshot, canRunEditorCommand, isEditorCommandActive, runEditorCommand, setEditorLineHeight } from '../src/renderer/src/editor/core/editorCommands'
+import { applyEditorLink, applyFormatSnapshot, captureFormatSnapshot, canRunEditorCommand, isEditorCommandActive, runEditorCommand, setEditorFontSize, setEditorHighlight, setEditorLineHeight, setEditorTextColor } from '../src/renderer/src/editor/core/editorCommands'
 import { MAX_BLOCK_INDENT, blockIndentAttributes, blockLineHeightAttributes, normalizeBlockIndent, normalizeBlockLineHeight } from '../src/renderer/src/editor/extensions/blockFormat'
 import { computeToolbarLayout, type ToolbarLayoutItem } from '../src/renderer/src/editor/core/toolbarLayout'
-import { ALIGN_ITEMS, INSERT_GROUP, INSERT_MENU_ITEMS, LIST_ITEMS, MORE_TOOLBAR_ITEMS, TEXT_GROUP, TEXT_STYLE_MENU } from '../src/renderer/src/editor/core/toolbarConfig'
+import { ALIGN_ITEMS, INSERT_MENU_ITEMS, LIST_ITEMS, MORE_TOOLBAR_ITEMS, TEXT_GROUP, TEXT_STYLE_MENU } from '../src/renderer/src/editor/core/toolbarConfig'
 import { COLOR_GRID, COLOR_NEUTRALS, TEXT_GRADIENTS, contrastOn, gradientTextColor } from '../src/renderer/src/editor/core/palettes'
 
 const editors: Editor[] = []
 
+function createHeadlessEditor(options: ConstructorParameters<typeof Editor>[0]): Editor {
+  const extensions = options.extensions.filter((extension) => extension.name !== 'dragHandle')
+  const editor = new Editor({ ...options, extensions })
+  editor.view.updateState(editor.state.reconfigure({ plugins: editor.extensionManager.plugins }))
+  editors.push(editor)
+  return editor
+}
+
 function createEditor(text = '知识管理'): Editor {
-  const editor = new Editor({
+  return createHeadlessEditor({
     extensions: createEditorExtensions(),
     content: {
       type: 'doc',
-      content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+      content: [{
+        type: 'paragraph',
+        ...(text ? { content: [{ type: 'text', text }] } : {}),
+      }],
     },
   })
-  editors.push(editor)
-  return editor
 }
 
 afterEach(() => {
@@ -40,6 +49,85 @@ describe('formatting commands', () => {
     expect(JSON.stringify(editor.getJSON())).toContain('"type":"underline"')
     expect(runEditorCommand(editor, 'highlight')).toBe(true)
     expect(JSON.stringify(editor.getJSON())).toContain('"type":"highlight"')
+  })
+
+
+  it('keeps typing and formatting as separate undo events', () => {
+    const editor = createEditor('')
+    editor.commands.insertContent({ type: 'text', text: '甲' })
+    editor.commands.setTextSelection({ from: 1, to: 2 })
+
+    expect(runEditorCommand(editor, 'bold')).toBe(true)
+    expect(editor.isActive('bold')).toBe(true)
+
+    editor.commands.setTextSelection(2)
+    editor.commands.insertContent({ type: 'text', text: '乙' })
+    expect(editor.state.doc.textContent).toBe('甲乙')
+
+    // Later typing is undone first; the earlier formatted character remains.
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.textContent).toBe('甲')
+    expect(editor.state.doc.rangeHasMark(1, 2, editor.schema.marks.bold)).toBe(true)
+
+    // Formatting is its own event, independent of either typing burst.
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.textContent).toBe('甲')
+    expect(editor.state.doc.rangeHasMark(1, 2, editor.schema.marks.bold)).toBe(false)
+
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.textContent).toBe('')
+  })
+
+  it('keeps colour, highlight, font size and line height in separate undo events', () => {
+    const editor = createEditor('')
+    editor.commands.insertContent({ type: 'text', text: '甲' })
+    editor.commands.setTextSelection({ from: 1, to: 2 })
+    expect(setEditorTextColor(editor, '#d33a3a')).toBe(true)
+
+    editor.commands.setTextSelection(2)
+    editor.commands.insertContent({ type: 'text', text: '乙' })
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.textContent).toBe('甲')
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.getAttributes('textStyle').color).toBeUndefined()
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.textContent).toBe('')
+
+    const highlighted = createEditor('丙')
+    highlighted.commands.setTextSelection({ from: 1, to: 2 })
+    expect(setEditorHighlight(highlighted, '#fff0a8')).toBe(true)
+    expect(highlighted.commands.undo()).toBe(true)
+    expect(highlighted.state.doc.rangeHasMark(1, 2, highlighted.schema.marks.highlight)).toBe(false)
+
+    const sized = createEditor('丁')
+    sized.commands.setTextSelection({ from: 1, to: 2 })
+    expect(setEditorFontSize(sized, '20px')).toBe(true)
+    expect(sized.commands.undo()).toBe(true)
+    expect(sized.getAttributes('textStyle').fontSize).toBeUndefined()
+
+    const lineHeight = createEditor('戊')
+    lineHeight.commands.setTextSelection(2)
+    expect(setEditorLineHeight(lineHeight, '2')).toBe(true)
+    expect(lineHeight.commands.undo()).toBe(true)
+    expect(lineHeight.getJSON().content?.[0]?.attrs?.lineHeight).toBeNull()
+  })
+
+  it('keeps link editing separate from surrounding typing in undo history', () => {
+    const editor = createEditor('')
+    editor.commands.insertContent({ type: 'text', text: '甲' })
+    editor.commands.setTextSelection({ from: 1, to: 2 })
+    expect(applyEditorLink(editor, '链接', 'example.com')).toBe(true)
+    expect(editor.state.doc.textContent).toBe('链接')
+
+    editor.commands.setTextSelection(3)
+    editor.commands.insertContent({ type: 'text', text: '乙' })
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.textContent).toBe('链接')
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.textContent).toBe('甲')
+    expect(editor.state.doc.rangeHasMark(1, 2, editor.schema.marks.link)).toBe(false)
+    expect(editor.commands.undo()).toBe(true)
+    expect(editor.state.doc.textContent).toBe('')
   })
 
   it('switches block types and list structures predictably', () => {
@@ -70,7 +158,7 @@ describe('formatting commands', () => {
     expect(editor.extensionManager.extensions.some((extension) => extension.name === 'undoRedo')).toBe(true)
     expect(editor.commands.undo).toBeTypeOf('function')
     expect(editor.commands.redo).toBeTypeOf('function')
-    expect(runEditorCommand(editor, 'undo')).toBe(false)
+    expect(runEditorCommand(editor, 'undo')).toBe(true)
   })
 })
 
@@ -194,17 +282,16 @@ describe('toolbar composition', () => {
   it('keeps everyday actions on the bar and only rare ones behind "more"', () => {
     const barKeys = new Set([
       ...TEXT_GROUP.map((item) => item.key),
-      ...INSERT_GROUP.map((item) => item.key),
       ...ALIGN_ITEMS.map((item) => item.key),
       ...LIST_ITEMS.map((item) => item.key),
     ])
     // `taskList` is the checklist entry from the list group; the "+" menu no
     // longer repeats it, so the bar keeps the only checklist button.
     // Attachment and the rich blocks moved into the "+" menu as well.
-    for (const key of ['bold', 'italic', 'underline', 'strike', 'blockquote', 'horizontalRule', 'alignLeft', 'bulletList', 'orderedList', 'taskList']) {
+    for (const key of ['bold', 'italic', 'underline', 'strike', 'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'bulletList', 'orderedList', 'taskList']) {
       expect(barKeys.has(key as never), `${key} should be visible on the bar`).toBe(true)
     }
-    for (const key of ['attachment', 'table', 'image', 'codeBlock', 'emoji']) {
+    for (const key of ['attachment', 'table', 'image', 'codeBlock', 'emoji', 'blockquote', 'horizontalRule']) {
       expect(INSERT_MENU_ITEMS.map((item) => item.key), `${key} should stay in the "+" menu`).toContain(key)
     }
     // Code block moved to the "+" menu; keeping it behind "more" as well would
@@ -250,7 +337,7 @@ describe('block indent and line height', () => {
   })
 
   it('nests list items instead of shifting the list block', () => {
-    const list = new Editor({
+    const list = createHeadlessEditor({
       extensions: createEditorExtensions(),
       content: {
         type: 'doc',
@@ -274,7 +361,7 @@ describe('block indent and line height', () => {
   })
 
   it('sets line height on every block in a multi-block selection', () => {
-    const editor = new Editor({
+    const editor = createHeadlessEditor({
       extensions: createEditorExtensions(),
       content: {
         type: 'doc',

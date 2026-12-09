@@ -1,6 +1,7 @@
 packages:
   - .
   - vendor/workspace/*
+  - '!vendor/workspace/esbuild__win32-x64@0.25.12'
 linkWorkspacePackages: true
 overrides:
   "@vue/devtools-api": "file:vendor/vue-devtools-api"
@@ -19,7 +20,6 @@ overrides:
   "entities": "file:vendor/workspace/entities@7.0.1"
   "es-module-lexer": "file:vendor/workspace/es-module-lexer@1.7.0"
   "esbuild": "file:vendor/workspace/esbuild@0.25.12"
-  "@esbuild/win32-x64": "file:vendor/workspace/esbuild__win32-x64@0.25.12"
   "estree-walker": "file:vendor/workspace/estree-walker@2.0.2"
   "expect-type": "file:vendor/workspace/expect-type@1.4.0"
   "fdir": "file:vendor/workspace/fdir@6.5.0"

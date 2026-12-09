@@ -1,4 +1,14 @@
 import type { Editor } from '@tiptap/core'
+import { closeHistory } from '@tiptap/pm/history'
+
+function withTableHistoryBoundary(editor: Editor, action: () => boolean): boolean {
+  editor.view.dispatch(closeHistory(editor.state.tr))
+  try {
+    return action()
+  } finally {
+    editor.view.dispatch(closeHistory(editor.state.tr))
+  }
+}
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 
 /**
@@ -93,6 +103,10 @@ function resolveTable(editor: Editor, element: Element | null): TableAtDom | nul
 
 /** Appends a row under the last one; the caret lands in the new row. */
 export function appendTableRow(editor: Editor, element: Element | null = null): boolean {
+  return withTableHistoryBoundary(editor, () => appendTableRowWithinBoundary(editor, element))
+}
+
+function appendTableRowWithinBoundary(editor: Editor, element: Element | null): boolean {
   const table = resolveTable(editor, element)
   if (!table) return false
   const positions = tableEdgePositions(table)
@@ -106,6 +120,10 @@ export function appendTableRow(editor: Editor, element: Element | null = null): 
 
 /** Appends a column to the right of the last one. */
 export function appendTableColumn(editor: Editor, element: Element | null = null): boolean {
+  return withTableHistoryBoundary(editor, () => appendTableColumnWithinBoundary(editor, element))
+}
+
+function appendTableColumnWithinBoundary(editor: Editor, element: Element | null): boolean {
   const table = resolveTable(editor, element)
   if (!table) return false
   const positions = tableEdgePositions(table)
@@ -118,10 +136,21 @@ export function appendTableColumn(editor: Editor, element: Element | null = null
 /** True when every cell of the table holds nothing but an empty paragraph. */
 export function isTableEmpty(node: ProseMirrorNode): boolean {
   let empty = true
+  const structuralNodes = new Set(['tableRow', 'tableCell', 'tableHeader', 'paragraph'])
   node.descendants((child) => {
     if (!empty) return false
-    if (child.isText && child.text && child.text.trim().length > 0) empty = false
-    if (child.type.name === 'image' || child.type.name === 'attachment') empty = false
+
+    // Whitespace is still user-authored content. More importantly, don't
+    // mistake custom block nodes (math, callouts, embeds, rules, etc.) for an
+    // empty cell just because they don't contain text or image nodes.
+    if (child.isText && (child.text?.length ?? 0) > 0) {
+      empty = false
+      return false
+    }
+    if (!structuralNodes.has(child.type.name)) {
+      empty = false
+      return false
+    }
     return true
   })
   return empty
@@ -137,6 +166,10 @@ export function isTableEmpty(node: ProseMirrorNode): boolean {
  * nothing can be lost — Backspace while writing never wipes a table.
  */
 export function deleteEmptyTableOnBackspace(editor: Editor): boolean {
+  return withTableHistoryBoundary(editor, () => deleteEmptyTableOnBackspaceWithinBoundary(editor))
+}
+
+function deleteEmptyTableOnBackspaceWithinBoundary(editor: Editor): boolean {
   const { selection } = editor.state
   if (!selection.empty) return false
   const table = findTableAtSelection(editor)

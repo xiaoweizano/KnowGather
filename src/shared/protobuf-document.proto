@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package shizhi.persistence.v1;
+
+message TiptapDocument {
+  uint32 schema_version = 1;
+  repeated TiptapNode content = 2;
+}
+
+message TiptapNode {
+  string type = 1;
+  optional string attrs_json = 2;
+  repeated TiptapNode content = 3;
+  repeated TiptapMark marks = 4;
+  optional string text = 5;
+  bool content_present = 6;
+  bool marks_present = 7;
+  bool text_present = 8;
+}
+
+message TiptapMark {
+  string type = 1;
+  optional string attrs_json = 2;
+}

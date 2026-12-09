@@ -98,14 +98,30 @@ export function createDragHandlePlugin(): Plugin {
         showFor(hit.block, hit.top, hit.left)
       }
 
-      const finishDrag = (event: PointerEvent): void => {
+      const removeDragListeners = (): void => {
+        window.removeEventListener('pointermove', followPointer)
+        window.removeEventListener('pointerup', finishDrag)
+        window.removeEventListener('pointercancel', cancelDrag)
+        window.removeEventListener('blur', cancelDrag)
+      }
+
+      const cancelDrag = (): void => {
         if (!dragging) return
         dragging = false
         cancelHide()
-        window.removeEventListener('pointermove', followPointer)
-        window.removeEventListener('pointerup', finishDrag)
+        removeDragListeners()
+        hovered = null
         handle.style.cursor = 'grab'
+        handle.style.display = 'none'
+      }
+
+      const finishDrag = (event: PointerEvent): void => {
+        if (!dragging) return
         const source = hovered
+        dragging = false
+        cancelHide()
+        removeDragListeners()
+        handle.style.cursor = 'grab'
         hovered = null
         handle.style.display = 'none'
         if (!source) return
@@ -131,12 +147,16 @@ export function createDragHandlePlugin(): Plugin {
       }
 
       const onPointerDown = (event: PointerEvent): void => {
-        if (!hovered) return
+        // Only the primary/left pointer starts a reorder; right-click and
+        // secondary touch contacts must not leave the handle in a drag state.
+        if (!hovered || !event.isPrimary || event.button !== 0) return
         event.preventDefault()
         dragging = true
         handle.style.cursor = 'grabbing'
         window.addEventListener('pointermove', followPointer)
         window.addEventListener('pointerup', finishDrag)
+        window.addEventListener('pointercancel', cancelDrag)
+        window.addEventListener('blur', cancelDrag)
       }
 
       view.dom.addEventListener('mousemove', onMouseMove)
@@ -155,8 +175,7 @@ export function createDragHandlePlugin(): Plugin {
           handle.removeEventListener('pointerdown', onPointerDown)
           handle.removeEventListener('mouseenter', cancelHide)
           handle.removeEventListener('mouseleave', scheduleHide)
-          window.removeEventListener('pointermove', followPointer)
-          window.removeEventListener('pointerup', finishDrag)
+          removeDragListeners()
           if (hideTimer) clearTimeout(hideTimer)
           handle.remove()
         },

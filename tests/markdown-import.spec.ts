@@ -17,6 +17,20 @@ describe('markdown to html', () => {
     expect(html).not.toContain('<strong>')
   })
 
+  it('converts indented code blocks without parsing their Markdown', () => {
+    const html = markdownToHtml('    **literal** <tag>\n\n\tconst value = 1')
+    expect(html).toContain('<pre><code>**literal** &lt;tag&gt;\n\nconst value = 1</code></pre>')
+    expect(html).not.toContain('<strong>')
+  })
+
+  it('does not close a longer fenced code block with a shorter fence', () => {
+    const markdown = '````ts\nconst value = 1\n```\nstill code\n````'
+    const html = markdownToHtml(markdown)
+
+    expect(html).toContain('<pre><code class="language-ts">const value = 1\n```\nstill code</code></pre>')
+    expect(html).not.toContain('<p>still code</p>')
+  })
+
   it('converts bullet, ordered and task lists', () => {
     const bullets = markdownToHtml('- 苹果\n- 香蕉')
     expect(bullets).toContain('<ul>')
@@ -24,6 +38,14 @@ describe('markdown to html', () => {
 
     const ordered = markdownToHtml('1. 第一步\n2. 第二步')
     expect(ordered).toContain('<ol>')
+
+    const mixed = markdownToHtml('- 苹果\n1. 第二项\n2. 第三项')
+    expect(mixed).toContain('<ul><li><p>苹果</p></li></ul>\n<ol><li><p>第二项</p></li><li><p>第三项</p></li></ol>')
+
+    const mixedTasks = markdownToHtml('- [x] 已完成\n- 普通笔记\n- [ ] 待办')
+    expect(mixedTasks).toContain('<ul data-type="taskList"><li data-type="taskItem" data-checked="true"><p>已完成</p></li></ul>')
+    expect(mixedTasks).toContain('<ul><li><p>普通笔记</p></li></ul>')
+    expect(mixedTasks).toContain('<ul data-type="taskList"><li data-type="taskItem" data-checked="false"><p>待办</p></li></ul>')
 
     const tasks = markdownToHtml('- [x] 已完成\n- [ ] 待办')
     expect(tasks).toContain('data-type="taskList"')
@@ -52,6 +74,15 @@ describe('markdown to html', () => {
     expect(html).toContain('<img src="https://example.com/a.png" alt="图">')
   })
 
+  it('escapes quotes in link and image attributes', () => {
+    const html = markdownToHtml('[链接](https://example.com/\"onmouseover=\"alert) ![图片\" onerror=\"alert(1)](https://example.com/image.png)')
+
+    expect(html).toContain('href="https://example.com/&quot;onmouseover=&quot;alert"')
+    expect(html).toContain('alt="图片&quot; onerror=&quot;alert(1)"')
+    expect(html).not.toContain('href="https://example.com/\" onmouseover=')
+    expect(html).not.toContain('alt="图片\" onerror=')
+  })
+
   it('converts horizontal rules', () => {
     expect(markdownToHtml('上文\n\n---\n\n下文')).toContain('<hr>')
   })
@@ -71,6 +102,10 @@ describe('inline markdown', () => {
 
   it('keeps inline code literal', () => {
     expect(renderInline('`**not bold**`')).toBe('<code>**not bold**</code>')
+  })
+
+  it('supports multi-backtick delimiters around code containing backticks', () => {
+    expect(renderInline('``value `with` ticks``')).toBe('<code>value `with` ticks</code>')
   })
 
   it('handles underscores inside words without breaking them', () => {

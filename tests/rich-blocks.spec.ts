@@ -151,10 +151,9 @@ describe('rich block entry points', () => {
     for (const key of ['math', 'diagram', 'callout', 'toggle', 'columns']) {
       expect(keys).toContain(key)
     }
-    // The quote and divider already have their own bar buttons; they should not
-    // be duplicated in the menu.
-    expect(keys).not.toContain('blockquote')
-    expect(keys).not.toContain('horizontalRule')
+    // Quote and divider are available from the insert menu alongside rich blocks.
+    expect(keys).toContain('blockquote')
+    expect(keys).toContain('horizontalRule')
   })
 
   it('offers the same blocks from the slash menu and finds them by keyword', () => {

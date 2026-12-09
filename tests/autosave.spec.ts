@@ -100,3 +100,41 @@ describe('AutoSaveController', () => {
     expect(controller.snapshot.phase).toBe('saved')
   })
 })
+
+
+describe('AutoSaveController concurrent failure recovery', () => {
+  it('keeps a newer edit when an older in-flight save fails', async () => {
+    let rejectFirst!: (reason: Error) => void
+    const firstSave = new Promise<{ revision: number; version: number; savedAt: string }>((_resolve, reject) => {
+      rejectFirst = reject
+    })
+    const save = vi.fn()
+      .mockReturnValueOnce(firstSave)
+      .mockImplementationOnce(async (input: DocumentSavePayload) => ({
+        revision: input.revision,
+        version: 3,
+        savedAt: '2026-11-11T00:00:03.000Z',
+      }))
+    const controller = new AutoSaveController({ delay: 500, save })
+
+    controller.schedule(payload(10))
+    const firstFlush = controller.flush()
+    expect(save).toHaveBeenCalledTimes(1)
+
+    // The user keeps typing while revision 10 is still being written.
+    controller.schedule(payload(11))
+    rejectFirst(new Error('磁盘暂时不可写'))
+
+    await expect(firstFlush).resolves.toBe(false)
+    expect(controller.snapshot.phase).toBe('error')
+    expect(controller.snapshot.revision).toBe(11)
+    expect(controller.snapshot.savedRevision).toBe(0)
+
+    // Retrying must persist revision 11, not replay stale revision 10.
+    await expect(controller.retry()).resolves.toBe(true)
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(save.mock.calls[1]?.[0].revision).toBe(11)
+    expect(controller.snapshot.savedRevision).toBe(11)
+    expect(controller.snapshot.phase).toBe('saved')
+  })
+})

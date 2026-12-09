@@ -13,10 +13,10 @@ const ALLOWED_ATTRIBUTES = [
   'colspan', 'rowspan', 'start', 'type', 'checked', 'disabled',
   'data-type', 'data-checked', 'data-align', 'data-width',
   'data-doc-id', 'data-doc-kind', 'data-doc-title', 'data-block-id',
-  'data-block-doc', 'data-block-label', 'data-block-embed',
+  'data-block-doc', 'data-block-label', 'data-block-embed', 'class',
 ] as const
 
-const SAFE_URI = /^(?:(?:https?|mailto|tel|shizhi-attachment):|[/#?]|\.{1,2}\/|[^a-z+.-]|[a-z+.-]+(?:[^a-z+.-:]|$))/i
+const SAFE_URI = /^(?:(?:https?|mailto|tel|shizhi-attachment):|(?:\/|#|\?|\.{1,2}\/)|(?:[^:/?#]+(?:[/?#]|$)))/i
 const DANGEROUS_BLOCK = /<(script|style|noscript|iframe|object|embed|form|textarea|select|button|head|meta|link)[^>]*>[\s\S]*?<\/\1\s*>/gi
 const DANGEROUS_SINGLE = /<\/?(?:script|style|noscript|iframe|object|embed|form|textarea|select|button|head|meta|link|input)[^>]*>/gi
 const DATA_IMAGE_URI = /\bdata:image\/[^\s"'<>]*/gi
@@ -34,7 +34,7 @@ export function sanitizeClipboardHtml(html: string): string {
   const prepared = prepareClipboardHtml(html)
   if (!DOMPurify.isSupported) return sanitizeWithoutDom(prepared)
 
-  return String(DOMPurify.sanitize(prepared, {
+  const sanitized = String(DOMPurify.sanitize(prepared, {
     ALLOWED_TAGS: [...ALLOWED_TAGS],
     ALLOWED_ATTR: [...ALLOWED_ATTRIBUTES],
     ALLOW_ARIA_ATTR: false,
@@ -42,8 +42,9 @@ export function sanitizeClipboardHtml(html: string): string {
     ALLOW_UNKNOWN_PROTOCOLS: false,
     ALLOWED_URI_REGEXP: SAFE_URI,
     FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'form', 'input'],
-    FORBID_ATTR: ['style', 'class', 'id', 'onerror', 'onload', 'onclick'],
+    FORBID_ATTR: ['style', 'id', 'onerror', 'onload', 'onclick'],
   }))
+  return preserveCodeLanguageClass(sanitized)
 }
 
 export function prepareClipboardHtml(html: string): string {
@@ -68,7 +69,43 @@ function sanitizeWithoutDom(html: string): string {
   }
 
   output += html.slice(cursor)
-  return output
+  return preserveCodeLanguageClass(output)
+}
+
+/** Keep only the language class understood by Tiptap's code-block parser. */
+function preserveCodeLanguageClass(html: string): string {
+  const withoutOtherClasses = html.replace(
+    /<(?!code\b)([a-z][\w:-]*)\b([^>]*)>/gi,
+    (_tag, name: string, attributes: string) => {
+      const cleanAttributes = attributes.replace(
+        /\s+class\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i,
+        '',
+      )
+      return '<' + name + cleanAttributes + '>'
+    },
+  )
+
+  return withoutOtherClasses.replace(
+    /<code\b([^>]*)>/gi,
+    (_tag, rawAttributes: string, offset: number, source: string) => {
+      // A language class is meaningful only when this code element is inside
+      // an open <pre>. Inline code from a web page must lose its class.
+      const before = source.slice(0, offset).toLowerCase()
+      const insidePre = before.lastIndexOf('<pre') > before.lastIndexOf('</pre')
+      const classMatch = rawAttributes.match(
+        /\bclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i,
+      )
+      const classValue = classMatch?.[1] ?? classMatch?.[2] ?? classMatch?.[3] ?? ''
+      const languageClass = insidePre
+        ? classValue.split(/\s+/).find((value) => /^language-[a-zA-Z0-9_+-]+$/.test(value))
+        : undefined
+      const cleanAttributes = rawAttributes.replace(
+        /\s+class\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i,
+        '',
+      )
+      return '<code' + cleanAttributes + (languageClass ? ' class="' + languageClass + '"' : '') + '>'
+    },
+  )
 }
 
 function sanitizeTag(rawTag: string, rawName: string): string {
@@ -85,6 +122,13 @@ function sanitizeTag(rawTag: string, rawName: string): string {
     const namePart = (match[1] ?? '').toLowerCase()
     if (!allowedAttributes.has(namePart)) continue
     const value = match[2] ?? match[3] ?? match[4] ?? ''
+    if (namePart === 'class') {
+      if (name === 'code') {
+        const languageClass = value.trim().split(/\s+/).find((item) => /^language-[a-zA-Z0-9_+-]+$/.test(item))
+        if (languageClass) attributes.push(`class=\"${languageClass}\"`)
+      }
+      continue
+    }
     if (namePart === 'href' || namePart === 'src') {
       const safe = sanitizeUri(value, name, namePart)
       if (safe === null) continue
@@ -133,10 +177,18 @@ function sanitizeUri(value: string, tagName: string, attributeName: string): str
   if (!trimmed) return null
   if (attributeName === 'src' && tagName !== 'img') return null
 
-  const decoded = decodeNumericEntities(trimmed).replace(/[\u0000-\u0020]+/g, '')
-  if (/^(?:javascript|vbscript|data):/i.test(decoded)) return null
-  if (!SAFE_URI.test(decoded) && /^[a-z][a-z0-9+.-]*:/i.test(decoded)) return null
+  const decoded = decodeClipboardEntities(trimmed).replace(/[\u0000-\u0020\u007f]+/g, '')
+  const scheme = decoded.match(/^([a-z][a-z0-9+.-]*):/i)?.[1]?.toLowerCase()
+  if (scheme && !['http', 'https', 'mailto', 'tel', 'shizhi-attachment'].includes(scheme)) return null
+  if (!SAFE_URI.test(decoded)) return null
   return trimmed
+}
+
+function decodeClipboardEntities(value: string): string {
+  return decodeNumericEntities(value)
+    .replace(/&colon;/gi, ':')
+    .replace(/&tab;/gi, '\t')
+    .replace(/&newline;/gi, '\n')
 }
 
 function decodeNumericEntities(value: string): string {

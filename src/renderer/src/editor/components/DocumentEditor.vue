@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, watchEffect } from 'vue'
 import { Editor } from '@tiptap/core'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
+import { TextSelection } from '@tiptap/pm/state'
 import type { TiptapDocument } from '../../../../shared/document'
 import { createEditorExtensions } from '../core/extensions'
 import { createRichBlockViews, RICH_NODE_NAMES } from '../core/richBlockNodeViews'
 import { sanitizeClipboardHtml } from '../core/clipboardSanitizer'
+import { readVscodeCodeClipboard } from '../core/vscodeClipboard'
 import { detectSlashTrigger, type SlashMenuItem, type SlashTrigger } from '../core/overlayModel'
 import { detectWikiLinkTrigger, type WikiLinkTrigger, type WikiTarget } from '../core/wikiLinkMenuModel'
 import { insertRichContent, isRichSlashAction, richSlashContent } from '../core/slashInsert'
@@ -53,12 +56,11 @@ const blockPickerMode = ref<'link' | 'embed'>('link')
 const footnoteEdit = ref<{ id: string | null; text: string } | null>(null)
 const ui = useUiStore()
 const { t, locale } = useI18n()
-let lastSerializedContent = ''
+let lastPublishedDocument: ProseMirrorNode | null = null
 let pendingCompositionUpdate = false
 
 onMounted(async () => {
   if (!host.value) return
-  lastSerializedContent = JSON.stringify(props.content)
   const instance = new Editor({
     element: host.value,
     extensions: [
@@ -83,7 +85,7 @@ onMounted(async () => {
     editorProps: {
       transformPastedHTML: (html) => sanitizeClipboardHtml(html),
       handleDrop: (view, event) => handleFileDrop(event, view),
-      handlePaste: (_view, event) => handleFilePaste(event),
+      handlePaste: (view, event) => handleVscodeCodePaste(view, event) || handleFilePaste(event),
       attributes: {
         class: composeEditorClasses(),
         role: 'textbox',
@@ -110,6 +112,7 @@ onMounted(async () => {
     onFocus: () => emit('focusChange', true),
     onBlur: () => emit('focusChange', false),
   })
+  lastPublishedDocument = instance.state.doc
   editor.value = instance
   instance.view.dom.addEventListener('compositionstart', handleCompositionStart, true)
   instance.view.dom.addEventListener('compositionend', handleCompositionEnd, true)
@@ -263,11 +266,13 @@ function selectSlashItem(item: SlashMenuItem): void {
 }
 
 function publishContent(currentEditor: Editor): void {
-  const json = currentEditor.getJSON() as TiptapDocument
-  const serialized = JSON.stringify(json)
-  if (serialized === lastSerializedContent) return
-  lastSerializedContent = serialized
-  emit('change', json)
+  const document = currentEditor.state.doc
+  // ProseMirror documents are immutable: reference identity changes only when
+  // the document content changes. This avoids serializing the whole document
+  // just to suppress duplicate publishes from command handlers.
+  if (document === lastPublishedDocument) return
+  lastPublishedDocument = document
+  emit('change', currentEditor.getJSON() as TiptapDocument)
 }
 
 /**
@@ -287,6 +292,29 @@ function handleFileDrop(event: DragEvent, view: EditorView): boolean {
   const position = view.posAtCoords({ left: event.clientX, top: event.clientY })
   if (position && editor.value) editor.value.chain().focus().setTextSelection(position.pos).run()
   emit('requestFiles', files)
+  return true
+}
+
+/** Handle VS Code's private clipboard format before its built-in plugin parses it. */
+function handleVscodeCodePaste(view: EditorView, event: ClipboardEvent): boolean {
+  const payload = readVscodeCodeClipboard(event.clipboardData)
+  if (!payload) return false
+
+  const codeBlock = view.state.schema.nodes.codeBlock
+  if (!codeBlock) return false
+
+  const textNode = view.state.schema.text(payload.text)
+  const transaction = view.state.tr.replaceSelectionWith(
+    codeBlock.create({ language: payload.language }, textNode),
+  )
+  if (transaction.selection.$from.parent.type !== codeBlock) {
+    transaction.setSelection(TextSelection.near(
+      transaction.doc.resolve(Math.max(0, transaction.selection.from - 2)),
+    ))
+  }
+  transaction.setMeta('paste', true)
+  event.preventDefault()
+  view.dispatch(transaction)
   return true
 }
 

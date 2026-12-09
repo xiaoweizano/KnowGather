@@ -3,10 +3,11 @@
   caret-color: #6555dc;
   font-family: var(--editor-font, "Aptos", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif);
   font-size: var(--editor-font-size, 16px);
-  line-height: var(--editor-line-height, 1.56);
+  line-height: var(--editor-line-height, 1.75);
   letter-spacing: 0.012em;
   overflow-wrap: anywhere;
   word-break: break-word;
+  white-space: pre-wrap;
   tab-size: 2;
   position: relative;
   /* The UI layer disables synthesis; the body must override it or bold/italic
@@ -32,9 +33,9 @@
 }
 
 .shizhi-editor p {
-  margin: 0 0 var(--editor-paragraph-spacing, 0.24em);
+  margin: 0 0 var(--editor-paragraph-spacing, 0.75em);
   padding: 0;
-  line-height: var(--editor-line-height, 1.56);
+  line-height: var(--editor-line-height, 1.75);
   font-size: 1em;
 }
 
@@ -53,7 +54,7 @@
   font-weight: 720;
   line-height: 1.32;
   letter-spacing: -0.025em;
-  margin: 1.25em 0 0.5em;
+  margin: 1.15em 0 0.55em;
   padding: 0;
 }
 
@@ -121,7 +122,7 @@
 .shizhi-editor li {
   margin: 0.18em 0;
   padding-left: 0.18em;
-  line-height: var(--editor-line-height, 1.56);
+  line-height: var(--editor-line-height, 1.75);
 }
 
 .shizhi-editor li > p {
@@ -186,10 +187,14 @@
   background: #292635;
   color: #f1edff;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
   font-size: 0.86rem;
   line-height: 1.65;
-  white-space: pre-wrap;
+  tab-size: 4;
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: pre;
 }
 
 .shizhi-editor pre code {
@@ -318,6 +323,17 @@
 .shizhi-editor th:last-child,
 .shizhi-editor td:last-child {
   border-right: 0;
+}
+
+.shizhi-editor th p,
+.shizhi-editor td p {
+  margin-bottom: 0.35em;
+  line-height: 1.55;
+}
+
+.shizhi-editor th p:last-child,
+.shizhi-editor td p:last-child {
+  margin-bottom: 0;
 }
 
 .shizhi-editor tr:last-child td {
@@ -471,6 +487,11 @@
   border-color: #3a3448;
   background: #29243a;
   color: #c6baff;
+}
+
+:root[data-theme="dark"] .shizhi-editor .shizhi-attachment-card:hover {
+  border-color: #62568a;
+  background: #332d49;
 }
 
 :root[data-theme="dark"] .shizhi-editor a {
@@ -654,8 +675,41 @@
 .shizhi-editor .shizhi-callout[data-variant="warning"] { --callout-accent: #b78620; --callout-bg: #fff6e4; }
 .shizhi-editor .shizhi-callout[data-variant="danger"] { --callout-accent: #cf5365; --callout-bg: #fff1f2; }
 
+:root[data-theme="dark"] .shizhi-editor .shizhi-callout {
+  --callout-accent: #8db7ff;
+  --callout-bg: #252d40;
+}
+
+:root[data-theme="dark"] .shizhi-editor .shizhi-callout[data-variant="success"] {
+  --callout-accent: #62c995;
+  --callout-bg: #20352e;
+}
+
+:root[data-theme="dark"] .shizhi-editor .shizhi-callout[data-variant="warning"] {
+  --callout-accent: #e4bd68;
+  --callout-bg: #393225;
+}
+
+:root[data-theme="dark"] .shizhi-editor .shizhi-callout[data-variant="danger"] {
+  --callout-accent: #ee8795;
+  --callout-bg: #3b2931;
+}
+
 .shizhi-editor .shizhi-callout > p:first-child { margin-top: 0; }
 .shizhi-editor .shizhi-callout > *:last-child { margin-bottom: 0; }
+
+.shizhi-editor .shizhi-callout p,
+.shizhi-editor .shizhi-toggle-body p,
+.shizhi-editor .shizhi-column p {
+  margin-bottom: 0.5em;
+  line-height: 1.65;
+}
+
+.shizhi-editor .shizhi-callout p:last-child,
+.shizhi-editor .shizhi-toggle-body p:last-child,
+.shizhi-editor .shizhi-column p:last-child {
+  margin-bottom: 0;
+}
 
 /* --- toggle ------------------------------------------------------------- */
 .shizhi-editor .shizhi-toggle {
@@ -765,4 +819,17 @@
 
 .shizhi-drag-handle svg {
   fill: currentColor;
+}
+
+
+/* Search hits stay visible while the query field owns keyboard focus. */
+.shizhi-editor .shizhi-find-match {
+  border-radius: 3px;
+  background: rgba(255, 215, 105, 0.42);
+  box-shadow: inset 0 -1px 0 rgba(173, 126, 28, 0.28);
+}
+
+.shizhi-editor .shizhi-find-match--active {
+  background: rgba(255, 190, 66, 0.62);
+  box-shadow: inset 0 0 0 1px rgba(177, 119, 18, 0.45);
 }

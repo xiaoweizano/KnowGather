@@ -1,3 +1,4 @@
+import type { Editor } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 
 /**
@@ -29,45 +30,59 @@ export interface TextSegment {
   from: number
   to: number
   text: string
+  /** Position of the containing text block; prevents matches crossing paragraphs/cells. */
+  block?: number
 }
 
 /**
  * Collects text runs with their document positions.
  *
  * Positions follow ProseMirror's own numbering: the document starts at 0 and a
- * text run beginning at `from` occupies `text.length` characters. A match
- * spanning a mark boundary yields several segments; the caller merges their
- * ranges, which is why a match is reported as one `[from, to)` pair even
- * though it may cover more than one run.
+ * text run beginning at `from` occupies `text.length` characters. The block key
+ * keeps mark-split inline runs together while keeping separate text blocks apart.
  */
 export function collectTextSegments(doc: ProseMirrorNode): TextSegment[] {
   const segments: TextSegment[] = []
   doc.descendants((node, pos) => {
     if (!node.isText || !node.text) return
-    segments.push({ from: pos, to: pos + node.text.length, text: node.text })
+    const resolved = doc.resolve(pos)
+    segments.push({
+      from: pos,
+      to: pos + node.text.length,
+      text: node.text,
+      block: resolved.depth ? resolved.before(resolved.depth) : 0,
+    })
   })
   return segments
 }
 
 /**
- * Finds every non-overlapping match in the order they appear.
- *
- * Matching happens over one concatenated string so a phrase broken by markup
- * (`**bo**ld` laid out as two runs) still matches; each hit is then mapped back
- * to the runs it covers.
+ * Finds every non-overlapping match in document order. Text is concatenated
+ * within each block only, so a phrase can cross mark boundaries but not blocks.
  */
 export function findMatches(segments: readonly TextSegment[], options: FindOptions): FindMatch[] {
   const query = options.query
   if (!query) return []
-  const haystack = segments.map((segment) => segment.text).join('')
-  const needle = query
-  const compare = options.caseSensitive
-    ? haystack
-    : haystack.toLocaleLowerCase('zh-CN')
-  const target = options.caseSensitive ? needle : needle.toLocaleLowerCase('zh-CN')
 
-  // Build a flat index → segment offset table once; a per-character map would
-  // be simpler but allocates one entry per character of the document.
+  // Keep text runs together only when they belong to the same text block.
+  // This allows matches across bold/italic boundaries but never across a
+  // paragraph, list item, or table cell boundary.
+  const groups = new Map<number | undefined, TextSegment[]>()
+  for (const segment of segments) {
+    const group = groups.get(segment.block) ?? []
+    group.push(segment)
+    groups.set(segment.block, group)
+  }
+
+  return [...groups.values()].flatMap((group) => findMatchesInGroup(group, query, options))
+}
+
+function findMatchesInGroup(segments: readonly TextSegment[], needle: string, options: FindOptions): FindMatch[] {
+  const haystack = segments.map((segment) => segment.text).join('')
+  const compare = options.caseSensitive ? haystack : haystack.toLocaleLowerCase('zh-CN')
+  const target = options.caseSensitive ? needle : needle.toLocaleLowerCase('zh-CN')
+  if (!target) return []
+
   const offsets: number[] = []
   let running = 0
   for (const segment of segments) {
@@ -90,14 +105,37 @@ export function findMatches(segments: readonly TextSegment[], options: FindOptio
   return matches
 }
 
-/** True when the match is not flanked by letters/digits (CJK counts as word). */function isWordBounded(text: string, from: number, to: number): boolean {
+/** Applies all replacements in one editor transaction, so one undo restores the original text. */
+export function replaceMatches(editor: Editor, matches: readonly FindMatch[], replacement: string): boolean {
+  if (editor.isDestroyed || !matches.length) return false
+  const chain = editor.chain()
+  let applied = 0
+  for (const match of replacementSteps(matches)) {
+    if (match.from < 0 || match.to > editor.state.doc.content.size || match.from >= match.to) continue
+    if (replacement.length === 0) {
+      chain.deleteRange({ from: match.from, to: match.to })
+    } else {
+      // Replacement is literal text, not HTML to be parsed by Tiptap.
+      chain.insertContentAt(
+        { from: match.from, to: match.to },
+        { type: 'text', text: replacement },
+      )
+    }
+    applied += 1
+  }
+  return applied > 0 && chain.run()
+}
+
+/** Latin/digit word boundaries; CJK phrases remain searchable without artificial spaces. */
+function isWordBounded(text: string, from: number, to: number): boolean {
   const before = from > 0 ? text[from - 1]! : ''
   const after = to < text.length ? text[to]! : ''
   return !isWordChar(before) && !isWordChar(after)
 }
 
 function isWordChar(char: string): boolean {
-  return /[\p{L}\p{N}_]/u.test(char)
+  if (!/[\p{L}\p{N}_]/u.test(char)) return false
+  return !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(char)
 }
 
 /**

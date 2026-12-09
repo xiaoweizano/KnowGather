@@ -8,6 +8,13 @@ export type ThemePreference = ResolvedTheme | 'system'
 export type ContentWidth = 'comfortable' | 'wide'
 export type AccentColor = 'violet' | 'mint' | 'cream' | 'sakura' | 'ocean'
 export type MotionPreference = 'full' | 'reduced' | 'off'
+export type CompanionAccessory = 'none' | 'scarf' | 'bow' | 'glasses' | 'crown'
+export type CompanionInteractionAction = 'pet' | 'focus' | 'rest' | 'encourage' | 'celebrate'
+const COMPANION_INTERACTION_ACTIONS: readonly CompanionInteractionAction[] = ['pet', 'focus', 'rest', 'encourage', 'celebrate']
+export const COMPANION_ACCESSORIES: ReadonlyArray<{ value: CompanionAccessory; unlockLevel: number }> = [
+  { value: 'none', unlockLevel: 1 }, { value: 'scarf', unlockLevel: 2 }, { value: 'bow', unlockLevel: 3 },
+  { value: 'glasses', unlockLevel: 5 }, { value: 'crown', unlockLevel: 8 },
+]
 
 /**
  * Companion images shipped with the app.
@@ -55,7 +62,7 @@ const DEFAULT_BODY_FONT = '"Aptos", "Segoe UI", "PingFang SC", "Hiragino Sans GB
 const DEFAULT_CODE_FONT = '"Cascadia Code", "SFMono-Regular", Consolas, monospace'
 
 export const useUiStore = defineStore('ui', () => {
-  const navigationCollapsed = ref(false)
+  const navigationCollapsed = ref(true)
   const sidebarVisible = ref(true)
   const focusMode = ref(false)
   // `theme` stays the resolved light/dark value so existing callers and tests
@@ -68,7 +75,35 @@ export const useUiStore = defineStore('ui', () => {
   const motion = ref<MotionPreference>(readMotion())
   const companionVisible = ref(readBoolean('shizhi.companion-visible', true))
   const companionStyle = ref<CompanionStyle>(readCompanionStyle())
+  const companionAccessory = ref<CompanionAccessory>(readCompanionAccessory())
   const customCompanionUrl = ref(readStorage('shizhi.companion-url') ?? '')
+  const companionExperience = ref(readNumber('shizhi.companion-xp', 0, 0, 10_000_000))
+  const companionPlantCare = ref(readNumber('shizhi.room.plant-care', 0, 0, 9999))
+  const companionReadingCount = ref(readNumber('shizhi.room.reading-count', 0, 0, 9999))
+  const companionStargazingCount = ref(readNumber('shizhi.room.stargazing-count', 0, 0, 9999))
+  // Remember only explicit companion actions; document titles and body text never enter this store.
+  const companionInteractionCounts = ref(readCompanionInteractionCounts())
+  const favoriteCompanionInteraction = computed<CompanionInteractionAction | null>(() => {
+    let favorite: CompanionInteractionAction | null = null
+    let highest = 0
+    for (const action of COMPANION_INTERACTION_ACTIONS) {
+      const count = companionInteractionCounts.value[action]
+      if (count > highest) { highest = count; favorite = action }
+    }
+    return favorite
+  })
+  const companionLevel = computed(() => Math.floor(companionExperience.value / 100) + 1)
+  const companionExperienceProgress = computed(() => companionExperience.value % 100)
+  const companionExperienceRemaining = computed(() => 100 - companionExperienceProgress.value)
+  const companionDailyExperience = ref(readNumber('shizhi.companion-daily-xp', 0, 0, 25))
+  const companionExperienceDay = ref(readStorage('shizhi.companion-xp-day') ?? localDayKey())
+  const companionLastRewardAt = ref(readNumber('shizhi.companion-last-reward', 0, 0, Number.MAX_SAFE_INTEGER))
+  if (companionExperienceDay.value !== localDayKey()) {
+    companionExperienceDay.value = localDayKey()
+    companionDailyExperience.value = 0
+    writeStorage('shizhi.companion-xp-day', companionExperienceDay.value)
+    writeStorage('shizhi.companion-daily-xp', '0')
+  }
   const contentWidth = ref<ContentWidth>(readContentWidth())
   const zoom = ref(readZoom())
   const sidebarWidth = ref(readSidebarWidth())
@@ -78,9 +113,9 @@ export const useUiStore = defineStore('ui', () => {
   const codeFont = ref(readFont('shizhi.font.code', 'cascadia'))
   const uiFontSize = ref(readNumber('shizhi.font-size.ui', 13, 10, 20))
   const bodyFontSize = ref(readNumber('shizhi.font-size.body', 16, 12, 28))
-  const lineHeight = ref(readNumber('shizhi.line-height', 1.56, 1.3, 2.4, 0.01))
-  const paragraphSpacing = ref(readNumber('shizhi.paragraph-spacing', 0.24, 0, 1.6, 0.01))
-  const outlineVisible = ref(readBoolean('shizhi.outline-visible', true))
+  const lineHeight = ref(readNumber('shizhi.line-height', 1.75, 1.3, 2.4, 0.01))
+  const paragraphSpacing = ref(readNumber('shizhi.paragraph-spacing', 0.75, 0, 1.6, 0.01))
+  const outlineVisible = ref(readBoolean('shizhi.outline-visible', false))
   const foldHeadings = ref(readBoolean('shizhi.fold-headings', true))
   const showLineNumbers = ref(readBoolean('shizhi.show-line-numbers', false))
   const indentGuides = ref(readBoolean('shizhi.indent-guides', false))
@@ -163,10 +198,62 @@ export const useUiStore = defineStore('ui', () => {
     writeStorage('shizhi.companion-style', next)
   }
 
+  function setCompanionAccessory(next: CompanionAccessory): void {
+    const option = COMPANION_ACCESSORIES.find((item) => item.value === next)
+    if (!option || companionLevel.value < option.unlockLevel) return
+    companionAccessory.value = next
+    writeStorage('shizhi.companion-accessory', next)
+  }
+
   function setCustomCompanion(url: string): void {
     customCompanionUrl.value = url
     writeStorage('shizhi.companion-url', url)
     if (url) setCompanionStyle('custom')
+  }
+
+  /**
+   * Reward real writing progress, not repeated mascot clicks. Successful saves
+   * earn 5 XP, with a five-minute cooldown and a 25 XP local-day cap.
+   */
+  function awardCompanionExperience(): number {
+    const today = localDayKey()
+    if (companionExperienceDay.value !== today) {
+      companionExperienceDay.value = today
+      companionDailyExperience.value = 0
+      writeStorage('shizhi.companion-xp-day', today)
+      writeStorage('shizhi.companion-daily-xp', '0')
+    }
+    const now = Date.now()
+    if (now - companionLastRewardAt.value < 5 * 60 * 1000) return 0
+    const earned = Math.min(5, 25 - companionDailyExperience.value)
+    if (earned <= 0) return 0
+    companionExperience.value += earned
+    companionDailyExperience.value += earned
+    companionLastRewardAt.value = now
+    writeStorage('shizhi.companion-xp', String(companionExperience.value))
+    writeStorage('shizhi.companion-daily-xp', String(companionDailyExperience.value))
+    writeStorage('shizhi.companion-last-reward', String(now))
+    return earned
+  }
+
+  function recordCompanionInteraction(action: CompanionInteractionAction): void {
+    if (!COMPANION_INTERACTION_ACTIONS.includes(action)) return
+    companionInteractionCounts.value = {
+      ...companionInteractionCounts.value,
+      [action]: Math.min(9999, companionInteractionCounts.value[action] + 1),
+    }
+    writeStorage('shizhi.companion-interaction-counts', JSON.stringify(companionInteractionCounts.value))
+  }
+
+  function recordCompanionRoomActivity(activity: 'watering' | 'reading' | 'stargazing'): void {
+    const counters = {
+      watering: { state: companionPlantCare, key: 'shizhi.room.plant-care' },
+      reading: { state: companionReadingCount, key: 'shizhi.room.reading-count' },
+      stargazing: { state: companionStargazingCount, key: 'shizhi.room.stargazing-count' },
+    } as const
+    const counter = counters[activity]
+    counter.state.value = Math.min(9999, counter.state.value + 1)
+    writeStorage(counter.key, String(counter.state.value))
   }
 
   function clearCustomCompanion(): void {
@@ -323,7 +410,18 @@ export const useUiStore = defineStore('ui', () => {
     motionEnabled,
     companionVisible,
     companionStyle,
+    companionAccessory,
     customCompanionUrl,
+    companionExperience,
+    companionPlantCare,
+    companionReadingCount,
+    companionStargazingCount,
+    companionInteractionCounts,
+    favoriteCompanionInteraction,
+    companionLevel,
+    companionExperienceProgress,
+    companionExperienceRemaining,
+    companionDailyExperience,
     contentWidth,
     zoom,
     sidebarWidth,
@@ -353,7 +451,11 @@ export const useUiStore = defineStore('ui', () => {
     resetZoom,
     toggleCompanion,
     setCompanionStyle,
+    setCompanionAccessory,
     setCustomCompanion,
+    awardCompanionExperience,
+    recordCompanionInteraction,
+    recordCompanionRoomActivity,
     clearCustomCompanion,
     toggleContentWidth,
     setContentWidth,
@@ -379,7 +481,7 @@ export const useUiStore = defineStore('ui', () => {
   }
 })
 
-export const DEFAULT_SIDEBAR_WIDTH = 302
+export const DEFAULT_SIDEBAR_WIDTH = 264
 export const DEFAULT_NAVIGATION_WIDTH = 116
 export const MIN_SIDEBAR_WIDTH = 220
 export const MAX_SIDEBAR_WIDTH = 460
@@ -412,6 +514,13 @@ function clampNumber(value: number, min: number, max: number, precision = 0): nu
   if (!Number.isFinite(value)) return min
   const clamped = Math.min(max, Math.max(min, value))
   return precision > 0 ? Math.round(clamped / precision) * precision : Math.round(clamped)
+}
+
+function localDayKey(date = new Date()): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
 }
 
 function readSidebarWidth(): number {
@@ -457,6 +566,11 @@ function readCompanionStyle(): CompanionStyle {
     : 'cat'
 }
 
+function readCompanionAccessory(): CompanionAccessory {
+  const stored = readStorage('shizhi.companion-accessory')
+  return COMPANION_ACCESSORIES.some((item) => item.value === stored) ? stored as CompanionAccessory : 'none'
+}
+
 function readBoolean(key: string, fallback: boolean): boolean {
   const stored = readStorage(key)
   if (stored === 'true') return true
@@ -482,6 +596,26 @@ function readNumber(key: string, fallback: number, min: number, max: number, pre
   const stored = Number(readStorage(key))
   if (!Number.isFinite(stored) || readStorage(key) === null) return fallback
   return clampNumber(stored, min, max, precision)
+}
+
+function readCompanionInteractionCounts(): Record<CompanionInteractionAction, number> {
+  const fallback: Record<CompanionInteractionAction, number> = { pet: 0, focus: 0, rest: 0, encourage: 0, celebrate: 0 }
+  const raw = readStorage('shizhi.companion-interaction-counts')
+  if (!raw) return fallback
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return fallback
+    const source = parsed as Record<string, unknown>
+    for (const action of COMPANION_INTERACTION_ACTIONS) {
+      const value = source[action]
+      if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+        fallback[action] = Math.min(9999, Math.floor(value))
+      }
+    }
+  } catch {
+    return { pet: 0, focus: 0, rest: 0, encourage: 0, celebrate: 0 }
+  }
+  return fallback
 }
 
 function readStorage(key: string): string | null {

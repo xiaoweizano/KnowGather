@@ -61,6 +61,7 @@ const semanticHits = ref<SemanticHit[]>([])
 let semanticTimer: ReturnType<typeof setTimeout> | null = null
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 const expanded = ref(false)
+const treeCollapsed = ref(false)
 const creatingDocument = ref(false)
 const creatingCategory = ref(false)
 const categoryMenuOpen = ref(false)
@@ -611,7 +612,19 @@ onBeforeUnmount(() => {
 <template>
   <aside v-if="ui.sidebarVisible && !ui.focusMode" class="resource-sidebar" :aria-label="t('library.aria')">
     <header class="resource-heading">
-      <h1>{{ t('library.title') }}</h1>
+      <div class="resource-heading-title">
+        <h1>{{ t('library.title') }}</h1>
+        <button
+          type="button"
+          class="tree-collapse-toggle"
+          :aria-label="t('library.treeAria')"
+          :aria-expanded="!treeCollapsed"
+          :title="t('library.treeAria')"
+          @click="treeCollapsed = !treeCollapsed"
+        >
+          <AppIcon :name="treeCollapsed ? 'chevronRight' : 'chevronDown'" :size="14" />
+        </button>
+      </div>
       <div class="resource-actions">
         <div class="category-menu-anchor">
           <button
@@ -735,7 +748,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <nav class="tree" :aria-label="t('library.treeAria')">
+    <nav v-show="!treeCollapsed" class="tree" :aria-label="t('library.treeAria')">
       <button
         class="tree-row tree-root"
         :class="{ active: selectedCategoryId === 'all' && !favoritesOnly }"
@@ -955,7 +968,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .resource-sidebar {
   display: flex;
-  width: var(--sidebar-width, 302px);
+  width: var(--sidebar-width, 264px);
   flex: 0 0 auto;
   flex-direction: column;
   min-width: 0;
@@ -969,7 +982,14 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 22px 22px 14px;
+  padding: 20px 18px 12px;
+}
+
+.resource-heading-title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
 }
 
 .resource-heading h1 {
@@ -977,6 +997,25 @@ onBeforeUnmount(() => {
   font-size: 16px;
   font-weight: 680;
   letter-spacing: -0.01em;
+}
+
+.tree-collapse-toggle {
+  display: grid;
+  width: 23px;
+  height: 23px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
+}
+
+.tree-collapse-toggle:hover {
+  background: var(--panel-muted);
+  color: var(--text-primary);
 }
 
 .resource-actions {
@@ -1101,13 +1140,21 @@ onBeforeUnmount(() => {
 
 .saved-views {
   display: flex;
-  flex-wrap: wrap;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
   gap: 4px;
-  margin: 0 18px 10px;
+  margin: 0 18px 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
 .saved-view-chip {
   display: flex;
+  flex: 0 0 auto;
+  max-width: 190px;
   align-items: center;
   gap: 3px;
   padding: 3px 7px;
@@ -1363,12 +1410,16 @@ onBeforeUnmount(() => {
 
 .tag-strip {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px 6px 2px;
+  min-width: 0;
+  flex: 0 0 auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 6px 5px;
 }
 
 .tag-strip-title {
+  flex: 0 0 auto;
   color: var(--text-meta);
   font-size: 9.5px;
   font-weight: 700;
@@ -1378,13 +1429,19 @@ onBeforeUnmount(() => {
 
 .tag-chips {
   display: flex;
-  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
   gap: 4px;
-  max-height: 92px;
-  overflow-y: auto;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
 .tag-chip-button {
+  flex: 0 0 auto;
   padding: 2px 7px;
   border: 1px solid var(--border-soft);
   border-radius: 999px;

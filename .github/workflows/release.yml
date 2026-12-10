@@ -29,7 +29,6 @@ jobs:
     env:
       # No signing certificates are configured; produce unsigned artifacts.
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      ELECTRON_BUILDER_CACHE: ${{ github.workspace }}/.cache/electron-builder
     steps:
       - uses: actions/checkout@v4
 

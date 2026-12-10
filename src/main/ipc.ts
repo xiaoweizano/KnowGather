@@ -49,6 +49,7 @@ import type { ActivityStore } from './activityStore.js'
 import type { SettingsStore } from './settingsStore.js'
 import { checkForUpdates, downloadUpdate, isDownloadedUpdate } from './updateService.js'
 import { clipUrl } from './clipper.js'
+import { RESET_USER_DATA_MARKER } from './resetData.js'
 import { tm } from './locale.js'
 import { documentToPlainMarkdown } from '../shared/documentText.js'
 import { AtomicDocumentRepository } from './documentRepository.js'
@@ -354,6 +355,16 @@ export function registerIpcHandlers(
   })
   ipcMain.handle(IPC_CHANNELS.appOpenDataFolder, async () => {
     await shell.openPath(app.getPath('userData'))
+  })
+  ipcMain.handle(IPC_CHANNELS.appResetData, async () => {
+    const userDataDir = app.getPath('userData')
+    await mkdir(userDataDir, { recursive: true })
+    await writeFile(join(userDataDir, RESET_USER_DATA_MARKER), new Date().toISOString(), 'utf8')
+    // The next process removes the profile after this process has fully exited,
+    // so autosave and background services cannot recreate old data mid-reset.
+    app.relaunch()
+    app.quit()
+    return true
   })
   ipcMain.handle(IPC_CHANNELS.appOpenExternal, async (_event, url) => {
     const target = assertString(url)

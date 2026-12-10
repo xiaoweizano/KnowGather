@@ -228,6 +228,9 @@ const browserApi: ShizhiApi = {
     setAutoLaunch: async () => ({ enabled: false, supported: false }),
     setTaskbarVisible: async () => undefined,
     openDataFolder: async () => undefined,
+    resetData: async () => {
+      throw new Error('应用数据重置需要桌面版')
+    },
     openExternal: async (url) => {
       window.open(url, '_blank', 'noopener,noreferrer')
     },

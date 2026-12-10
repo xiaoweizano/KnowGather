@@ -65,6 +65,7 @@ jobs:
           if-no-files-found: error
 
   publish:
+    if: startsWith(github.ref, 'refs/tags/')
     name: publish-github-release
     runs-on: ubuntu-latest
     needs: package

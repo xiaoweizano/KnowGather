@@ -516,6 +516,15 @@ importers:
         specifier: file:../types__estree@1.0.10
         version: link:../types__estree@1.0.10
     optionalDependencies:
+      '@rollup/rollup-darwin-arm64':
+        specifier: 4.67.5
+        version: 4.67.5
+      '@rollup/rollup-darwin-x64':
+        specifier: 4.67.5
+        version: 4.67.5
+      '@rollup/rollup-linux-x64-gnu':
+        specifier: 4.67.5
+        version: 4.67.5
       '@rollup/rollup-win32-x64-gnu':
         specifier: file:../rollup__rollup-win32-x64-gnu@4.67.5
         version: link:../rollup__rollup-win32-x64-gnu@4.67.5
@@ -1702,6 +1711,21 @@ packages:
 
   '@rolldown/pluginutils@file:vendor/workspace/rolldown-pluginutils-1_0_0-beta_29':
     resolution: {directory: vendor/workspace/rolldown-pluginutils-1_0_0-beta_29, type: directory}
+
+  '@rollup/rollup-darwin-arm64@4.67.5':
+    resolution: {integrity: sha512-SNamgdrY69oPdBrQV9fKGo6PSmKcVhyn0D0jnDmcqgRJvrxQGGBhtekOHTUJ7TCgkW0nE8XMH9v2CwXmjNIzVA==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@rollup/rollup-darwin-x64@4.67.5':
+    resolution: {integrity: sha512-HNdl34thiJtHDSglogjmAlQ296L8cc8zA7ODH65nnmY7E+jPP55WEbh8J5583rWFLMjxyYywxZuwPOwRvEi5tA==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@rollup/rollup-linux-x64-gnu@4.67.5':
+    resolution: {integrity: sha512-HmEfNh5Cdd/NHxgqwMzKnjlvicQQA+D+w+vQXDJSV0x/aHiQSjVwh1Th5RoA7QsMieIaxibt/5iJq68BraTSUg==}
+    cpu: [x64]
+    os: [linux]
 
   '@rollup/rollup-win32-x64-gnu@file:vendor/workspace/rollup__rollup-win32-x64-gnu@4.67.5':
     resolution: {directory: vendor/workspace/rollup__rollup-win32-x64-gnu@4.67.5, type: directory}
@@ -4673,6 +4697,15 @@ snapshots:
 
   '@rolldown/pluginutils@file:vendor/workspace/rolldown-pluginutils-1_0_0-beta_29': {}
 
+  '@rollup/rollup-darwin-arm64@4.67.5':
+    optional: true
+
+  '@rollup/rollup-darwin-x64@4.67.5':
+    optional: true
+
+  '@rollup/rollup-linux-x64-gnu@4.67.5':
+    optional: true
+
   '@rollup/rollup-win32-x64-gnu@file:vendor/workspace/rollup__rollup-win32-x64-gnu@4.67.5':
     optional: true
 
@@ -6871,6 +6904,9 @@ snapshots:
     dependencies:
       '@types/estree': file:vendor/workspace/types__estree@1.0.10
     optionalDependencies:
+      '@rollup/rollup-darwin-arm64': 4.67.5
+      '@rollup/rollup-darwin-x64': 4.67.5
+      '@rollup/rollup-linux-x64-gnu': 4.67.5
       '@rollup/rollup-win32-x64-gnu': file:vendor/workspace/rollup__rollup-win32-x64-gnu@4.67.5
       '@rollup/rollup-win32-x64-msvc': file:vendor/workspace/rollup__rollup-win32-x64-msvc@4.67.5
 

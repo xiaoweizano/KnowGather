@@ -1,6 +1,6 @@
 {
   "name": "shizhi",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "private": true,
   "description": "拾知个人知识管理桌面应用",
   "main": "out/main/index.cjs",
@@ -119,7 +119,8 @@
       ],
       "category": "Office",
       "icon": "build/icon-512.png",
-      "artifactName": "KnowGather-${version}-${arch}.${ext}"
+      "artifactName": "KnowGather-${version}-${arch}.${ext}",
+      "maintainer": "KnowGather"
     },
     "nsis": {
       "oneClick": false,

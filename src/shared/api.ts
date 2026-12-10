@@ -242,6 +242,8 @@ export interface ShizhiApi {
     setAutoLaunch(enabled: boolean): Promise<AutoLaunchState>
     setTaskbarVisible(visible: boolean): Promise<void>
     openDataFolder(): Promise<void>
+    /** Clears local application data and relaunches into a clean state. */
+    resetData(): Promise<boolean>
     openExternal(url: string): Promise<void>
     /** @deprecated Use `backup.export()`; kept for older renderers. */
     exportAll(): Promise<{ saved: boolean; path?: string }>
@@ -378,6 +380,7 @@ export const IPC_CHANNELS = {
   appSetAutoLaunch: 'shizhi:app:set-auto-launch',
   appSetTaskbarVisible: 'shizhi:app:set-taskbar-visible',
   appOpenDataFolder: 'shizhi:app:open-data-folder',
+  appResetData: 'shizhi:app:reset-data',
   appOpenExternal: 'shizhi:app:open-external',
   appExportAll: 'shizhi:app:export-all',
   appNavigate: 'shizhi:app:navigate',

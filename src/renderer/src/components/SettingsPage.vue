@@ -78,6 +78,8 @@ const feedDraft = ref('')
 const companionBusy = ref(false)
 const companionError = ref<string | null>(null)
 const exportBusy = ref(false)
+const resetDataBusy = ref(false)
+const isDesktopApp = Boolean(window.shizhi)
 const actionMessage = ref<string | null>(null)
 
 const appInfo = computed(() => settingsStore.appInfo)
@@ -198,6 +200,20 @@ async function launchDownloadedUpdate(): Promise<void> {
     await api.update.launch(target)
   } catch (cause) {
     actionMessage.value = cause instanceof Error ? cause.message : t('update.downloadFailed')
+  }
+}
+
+async function resetApplicationData(): Promise<void> {
+  if (resetDataBusy.value || !isDesktopApp) return
+  if (!window.confirm(t('settings.resetDataConfirm'))) return
+  resetDataBusy.value = true
+  try {
+    const restarting = await api.app.resetData()
+    if (!restarting) actionMessage.value = t('settings.resetDataUnavailable')
+  } catch {
+    actionMessage.value = t('settings.resetDataFailed')
+  } finally {
+    resetDataBusy.value = false
   }
 }
 
@@ -1437,6 +1453,27 @@ function testFailureText(result: { message?: string; code?: AiTestFailureCode })
             </div>
           </div>
 
+          <div class="settings-sect">
+            <div class="sect-head"><h2>{{ t('settings.resetDataTitle') }}</h2></div>
+            <div class="sect-rows">
+              <div class="settings-row stacked">
+                <div class="settings-copy">
+                  <strong>{{ t('settings.resetData') }}</strong>
+                  <small>{{ t('settings.resetDataHint') }}</small>
+                </div>
+                <div class="settings-inline">
+                  <button
+                    v-if="isDesktopApp"
+                    type="button"
+                    class="settings-small danger"
+                    :disabled="resetDataBusy"
+                    @click="resetApplicationData"
+                  >{{ resetDataBusy ? t('common.loading') : t('settings.resetData') }}</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <p v-if="actionMessage" class="settings-note">{{ actionMessage }}</p>
             </div>
           </div>
@@ -1829,6 +1866,17 @@ function testFailureText(result: { message?: string; code?: AiTestFailureCode })
 .settings-small:hover {
   border-color: var(--accent);
   color: var(--accent-strong);
+}
+
+ .settings-small.danger {
+  border-color: var(--danger, #d65a62);
+  color: var(--danger, #d65a62);
+}
+
+.settings-small.danger:hover {
+  border-color: var(--danger, #d65a62);
+  background: color-mix(in srgb, var(--danger, #d65a62) 8%, transparent);
+  color: var(--danger, #d65a62);
 }
 
 .settings-small.primary {

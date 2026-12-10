@@ -92,6 +92,7 @@ const api: ShizhiApi = {
     setAutoLaunch: (enabled) => ipcRenderer.invoke(IPC_CHANNELS.appSetAutoLaunch, enabled) as ReturnType<ShizhiApi['app']['setAutoLaunch']>,
     setTaskbarVisible: (visible) => ipcRenderer.invoke(IPC_CHANNELS.appSetTaskbarVisible, visible) as Promise<void>,
     openDataFolder: () => ipcRenderer.invoke(IPC_CHANNELS.appOpenDataFolder) as Promise<void>,
+    resetData: () => ipcRenderer.invoke(IPC_CHANNELS.appResetData) as ReturnType<ShizhiApi['app']['resetData']>,
     openExternal: (url) => ipcRenderer.invoke(IPC_CHANNELS.appOpenExternal, url) as Promise<void>,
     exportAll: () => ipcRenderer.invoke(IPC_CHANNELS.appExportAll) as ReturnType<ShizhiApi['app']['exportAll']>,
     onNavigate: (handler) => {

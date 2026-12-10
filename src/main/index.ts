@@ -20,6 +20,13 @@ import { SettingsStore } from './settingsStore.js'
 import { SyncService } from './sync/syncService.js'
 import { VaultService } from './vault/vaultService.js'
 import { createWindowOptions, shouldDropApplicationMenu } from './windowConfig.js'
+import { clearPendingUserDataReset } from './resetData.js'
+
+// Keep the Windows profile directory stable and aligned with the uninstaller's
+// optional data-removal prompt. This matches Electron's default for package name `shizhi`.
+if (process.platform === 'win32') {
+  app.setPath('userData', join(app.getPath('appData'), 'shizhi'))
+}
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -619,6 +626,8 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   app.whenReady().then(async () => {
+    // Finish a user-requested reset only after the previous process has exited.
+    await clearPendingUserDataReset(app.getPath('userData'))
     // Windows toast notifications need an AppUserModelId matching the installer.
     if (process.platform === 'win32') app.setAppUserModelId('com.knowgather.shizhi')
     installContentSecurityPolicy()

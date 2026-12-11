@@ -64,10 +64,19 @@ export interface ImportSource {
   kind: 'file' | 'folder' | 'archive'
 }
 
+export interface ImportOptions {
+  /** Skip the first N importable files so a follow-up batch can resume. */
+  offset?: number
+}
+
 export interface ImportConversionResult {
   documents: ImportedDocument[]
   failures: ImportFailure[]
   skipped: ImportFailure[]
+  /** Importable files found in the scan, including ones earlier batches consumed. */
+  total: number
+  /** Importable files this run consumed: converted or failed conversion. */
+  processed: number
 }
 
 /**
@@ -86,36 +95,44 @@ function failureCode(error: unknown): Pick<ImportFailure, 'code' | 'params'> {
   return { code: 'generic' }
 }
 
-export async function importSources(sources: readonly ImportSource[]): Promise<ImportConversionResult> {
+export async function importSources(
+  sources: readonly ImportSource[],
+  options: ImportOptions = {},
+): Promise<ImportConversionResult> {
+  const offset = Math.max(0, Math.floor(options.offset ?? 0))
   const documents: ImportedDocument[] = []
   const failures: ImportFailure[] = []
   const skipped: ImportFailure[] = []
   let totalBytes = 0
+  let seen = 0
+  let processed = 0
+  let total = 0
 
   for (const source of sources) {
-    if (documents.length >= MAX_FILES_PER_IMPORT) {
-      skipped.push({
-        sourceLabel: source.path,
-        reason: `超过单次导入上限（${MAX_FILES_PER_IMPORT} 个文件）`,
-        code: 'tooManyFiles',
-        params: { count: MAX_FILES_PER_IMPORT },
-      })
-      continue
-    }
-
     try {
       const files = await collectFiles(source, skipped)
+      // Collection is deterministic (folders sort by name, archives by entry
+      // order), so an offset from a previous batch lands on the same files.
+      total += files.length
       for (const file of files) {
+        // Resume: files before the offset belong to earlier batches.
+        if (seen < offset) {
+          seen += 1
+          continue
+        }
         if (documents.length >= MAX_FILES_PER_IMPORT) {
+          // One entry per source instead of one per file: the resume UI
+          // reports the remainder via total/processed.
           skipped.push({
-            sourceLabel: file.label,
+            sourceLabel: source.path,
             reason: `超过单次导入上限（${MAX_FILES_PER_IMPORT} 个文件）`,
             code: 'tooManyFiles',
             params: { count: MAX_FILES_PER_IMPORT },
           })
-          continue
+          break
         }
         if (totalBytes + file.bytes.length > MAX_TOTAL_BYTES) {
+          // Not consumed: a later batch may still pick this file up.
           skipped.push({ sourceLabel: file.label, reason: '超过单次导入总大小上限', code: 'tooLargeBatch' })
           continue
         }
@@ -130,13 +147,16 @@ export async function importSources(sources: readonly ImportSource[]): Promise<I
         } catch (error) {
           failures.push({ sourceLabel: file.label, reason: messageOf(error), ...failureCode(error) })
         }
+        // Converted and failed alike are consumed: the next batch must not
+        // retry the same position.
+        processed += 1
       }
     } catch (error) {
       failures.push({ sourceLabel: source.path, reason: messageOf(error), ...failureCode(error) })
     }
   }
 
-  return { documents, failures, skipped }
+  return { documents, failures, skipped, total, processed }
 }
 
 interface CollectedFile {

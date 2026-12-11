@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { deflateRawSync } from 'node:zlib'
+import { mkdtemp, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { openZip } from '../src/main/importers/zip'
 import { parseXml, textContent, childElements, firstChild, attributeOf } from '../src/main/importers/xml'
 import { convertDocx } from '../src/main/importers/docx'
-import { convertFile } from '../src/main/importers/importer'
+import { convertFile, importSources } from '../src/main/importers/importer'
 import { decodeTextBuffer } from '../src/main/importers/encoding'
 import { splitFrontMatter } from '../src/main/importers/importer'
 import { plainTextToHtml } from '../src/main/importers/textFormats'
@@ -321,5 +324,72 @@ describe('plain text conversion', () => {
     expect(html).toContain('<p>第一段<br>同一段第二行</p>')
     expect(html).toContain('&lt;script&gt;')
     expect(html).not.toContain('<script>')
+  })
+})
+
+// ─── Offset resume ────────────────────────────────────────────────────────────
+
+describe('importSources offset resume', () => {
+  async function writeArchiveWith(count: number): Promise<string> {
+    const directory = await mkdtemp(path.join(tmpdir(), 'import-resume-'))
+    const entries = Array.from({ length: count }, (_, index) => ({
+      name: `day-${String(index).padStart(3, '0')}.txt`,
+      data: Buffer.from(`第 ${index} 篇的内容`, 'utf8'),
+      deflate: false,
+    }))
+    const archive = path.join(directory, 'history.zip')
+    await writeFile(archive, buildZip(entries))
+    return archive
+  }
+
+  it('reports the full total and one batch of processed files', async () => {
+    const archive = await writeArchiveWith(7)
+    const first = await importSources([{ path: archive, kind: 'archive' }])
+    expect(first.total).toBe(7)
+    expect(first.processed).toBe(7)
+    expect(first.documents).toHaveLength(7)
+
+    // The 200 cap stops the batch; files past it stay unconsumed.
+    const big = await writeArchiveWith(205)
+    const capped = await importSources([{ path: big, kind: 'archive' }])
+    expect(capped.total).toBe(205)
+    expect(capped.processed).toBe(200)
+    expect(capped.documents).toHaveLength(200)
+    expect(capped.skipped.some((item) => item.code === 'tooManyFiles')).toBe(true)
+  })
+
+  it('skips the first offset files and imports only the remainder', async () => {
+    const archive = await writeArchiveWith(205)
+    const first = await importSources([{ path: archive, kind: 'archive' }])
+    const second = await importSources([{ path: archive, kind: 'archive' }], { offset: first.processed })
+
+    expect(second.total).toBe(205)
+    expect(second.processed).toBe(5)
+    expect(second.documents.map((document) => document.sourceLabel)).toEqual([
+      'history.zip/day-200.txt',
+      'history.zip/day-201.txt',
+      'history.zip/day-202.txt',
+      'history.zip/day-203.txt',
+      'history.zip/day-204.txt',
+    ])
+  })
+
+  it('counts conversion failures as consumed so the next batch skips them', async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'import-resume-'))
+    const entries = [
+      { name: 'a-empty.txt', data: Buffer.from('', 'utf8'), deflate: false },
+      { name: 'b-good.txt', data: Buffer.from('正常内容', 'utf8'), deflate: false },
+    ]
+    const archive = path.join(directory, 'mixed.zip')
+    await writeFile(archive, buildZip(entries))
+
+    const first = await importSources([{ path: archive, kind: 'archive' }])
+    expect(first.documents).toHaveLength(1)
+    expect(first.failures).toHaveLength(1)
+    expect(first.processed).toBe(2)
+
+    const second = await importSources([{ path: archive, kind: 'archive' }], { offset: first.processed })
+    expect(second.documents).toHaveLength(0)
+    expect(second.total).toBe(2)
   })
 })

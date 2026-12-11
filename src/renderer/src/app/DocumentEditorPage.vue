@@ -310,10 +310,16 @@ async function handleTrashOpen(kind: 'document' | 'journal', id: string): Promis
 }
 
 function openImportDialog(categoryId: string | null = null, options: { allowMerge?: boolean } = {}): void {
+  // A freshly opened dialog abandons the previous batch's resume context.
+  lastImportOptions = null
+  lastImportOutcome = null
   importDefaultCategory.value = categoryId
   importAllowMerge.value = options.allowMerge === true
   importOpen.value = true
 }
+
+let lastImportOptions: { categoryId: string | null; merge: boolean } | null = null
+let lastImportOutcome: ImportOutcome | null = null
 
 async function runImport(options: { mode: 'files' | 'folder' | 'archive'; categoryId: string | null; merge: boolean }): Promise<void> {
   if (importing.value) return
@@ -325,6 +331,23 @@ async function runImport(options: { mode: 'files' | 'folder' | 'archive'; catego
     if (outcome.canceled) return
     // Imports become journal entries, so the journal list is where they land.
     if (!options.merge && outcome.created > 0) activeNavigation.value = 'journal'
+    lastImportOptions = { categoryId: options.categoryId, merge: options.merge }
+    lastImportOutcome = outcome
+    importDialog.value?.showResult(outcome)
+  } finally {
+    importing.value = false
+  }
+}
+
+async function runImportContinue(): Promise<void> {
+  if (importing.value || !lastImportOutcome?.resume) return
+  importing.value = true
+  try {
+    const outcome = await documentStore.continueImport(lastImportOutcome, {
+      categoryId: lastImportOptions?.categoryId ?? null,
+    })
+    if (outcome.canceled) return
+    lastImportOutcome = outcome
     importDialog.value?.showResult(outcome)
   } finally {
     importing.value = false
@@ -562,6 +585,7 @@ onBeforeUnmount(() => {
       :allow-category="importAllowMerge"
       @close="importOpen = false"
       @submit="runImport"
+      @continue="runImportContinue"
     />
 
     <QuickCaptureDialog

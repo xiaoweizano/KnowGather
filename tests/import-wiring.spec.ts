@@ -78,6 +78,21 @@ describe('import wiring', () => {
     // resume them; the handler must fall back to an unresumable result.
     expect(ipc).toContain('selection.filePaths.length === 1')
   })
+
+  it('wires the resume path through dialog and store', () => {
+    const dialog = source('../src/renderer/src/components/ImportDialog.vue')
+    expect(dialog).toContain("emit('continue')")
+    expect(dialog).toContain("t('import.result.position'")
+    expect(dialog).toContain("t('import.continueBatch'")
+
+    const page = source('../src/renderer/src/app/DocumentEditorPage.vue')
+    expect(page).toContain('runImportContinue')
+    expect(page).toContain('@continue="runImportContinue"')
+    expect(page).toContain('documentStore.continueImport')
+
+    const store = source('../src/renderer/src/stores/document.ts')
+    expect(store).toContain('async function continueImport')
+  })
 })
 
 describe('front matter tolerance', () => {

@@ -132,9 +132,15 @@ export async function importSources(
           break
         }
         if (totalBytes + file.bytes.length > MAX_TOTAL_BYTES) {
-          // Not consumed: a later batch may still pick this file up.
-          skipped.push({ sourceLabel: file.label, reason: '超过单次导入总大小上限', code: 'tooLargeBatch' })
-          continue
+          // One entry per source, like the file cap above. Everything from here
+          // on is left unconsumed so the next batch retries the exact position
+          // with a fresh byte budget; skipping forward would break the offset.
+          skipped.push({
+            sourceLabel: source.path,
+            reason: '超过单次导入总大小上限',
+            code: 'tooLargeBatch',
+          })
+          break
         }
         totalBytes += file.bytes.length
 

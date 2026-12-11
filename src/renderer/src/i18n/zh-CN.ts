@@ -461,6 +461,8 @@ const zhCN: Messages = {
   'import.canceled': '已取消导入',
   'import.result.title': '导入结果',
   'import.result.created': '成功导入 {count} 篇日志',
+  'import.result.position': '已导入 {created} 篇，共 {total} 个文件（剩余 {remaining} 个）',
+  'import.continueBatch': '继续导入（剩余 {count} 个）',
   'import.result.none': '没有导入任何内容',
   'import.result.failed': '失败',
   'import.result.emptyDocs': '内容为空',

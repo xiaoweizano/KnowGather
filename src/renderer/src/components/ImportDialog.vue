@@ -22,6 +22,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: []
   submit: [options: { mode: 'files' | 'folder' | 'archive'; categoryId: string | null; merge: boolean }]
+  continue: []
 }>()
 const { t } = useI18n()
 
@@ -42,6 +43,10 @@ const modeOptions: Array<{ value: Mode; labelKey: string; hintKey: string; icon:
 const failureCount = computed(() => (result.value?.failed.length ?? 0) + (result.value?.empty.length ?? 0))
 const hasResult = computed(() => result.value !== null)
 const successCount = computed(() => result.value?.created ?? 0)
+// `remaining` can go negative between source batches; clamp it for display.
+const remaining = computed(() => (result.value?.total ?? 0) - (result.value?.consumed ?? 0))
+const remainingDisplay = computed(() => Math.max(0, remaining.value))
+const canContinue = computed(() => !!result.value?.resume && remaining.value > 0)
 
 // Re-sync the category default every time the dialog opens, so it follows
 // whatever the user has selected in the sidebar.
@@ -83,6 +88,11 @@ function submit(): void {
 
 function showResult(outcome: ImportOutcome): void {
   result.value = outcome
+}
+
+function resume(): void {
+  if (props.busy) return
+  emit('continue')
 }
 
 function handleKeydown(event: KeyboardEvent): void {
@@ -179,6 +189,7 @@ defineExpose({ showResult })
               <span v-if="merge">{{ t('import.merged') }}</span>
               <span v-else-if="successCount > 0 && props.allowCategory !== false">{{ t('import.savedTo', { name: categoryLabel(categoryId) }) }}</span>
               <span v-else-if="successCount > 0">{{ t('import.result.savedToJournal') }}</span>
+              <span v-if="result?.total !== undefined">{{ t('import.result.position', { created: successCount, total: result.total, remaining: remainingDisplay }) }}</span>
               <span v-if="result?.dated">{{ t('import.result.dated', { count: result.dated }) }}</span>
             </div>
 
@@ -212,8 +223,11 @@ defineExpose({ showResult })
             <footer class="import-footer">
               <span class="import-note">{{ t('import.continueHint') }}</span>
               <div class="import-actions">
-                <button type="button" @click="result = null">{{ t('import.importMore') }}</button>
-                <button type="button" class="import-primary" @click="emit('close')">{{ t('import.result.done') }}</button>
+                <button v-if="canContinue" type="button" class="import-primary" :disabled="props.busy" @click="resume">
+                  {{ props.busy ? t('import.importing') : t('import.continueBatch', { count: remainingDisplay }) }}
+                </button>
+                <button type="button" :disabled="props.busy" @click="result = null">{{ t('import.importMore') }}</button>
+                <button type="button" :class="{ 'import-primary': !canContinue }" :disabled="props.busy" @click="emit('close')">{{ t('import.result.done') }}</button>
               </div>
             </footer>
           </template>

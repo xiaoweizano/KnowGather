@@ -461,6 +461,8 @@ const enUS: Messages = {
   'import.canceled': 'Import canceled',
   'import.result.title': 'Import result',
   'import.result.created': '{count} entries imported',
+  'import.result.position': '{created} imported of {total} files ({remaining} remaining)',
+  'import.continueBatch': 'Continue import ({count} remaining)',
   'import.result.none': 'Nothing was imported',
   'import.result.failed': 'Failed',
   'import.result.emptyDocs': 'Empty content',

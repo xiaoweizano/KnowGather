@@ -48,7 +48,8 @@ export interface ImportRequest {
   /**
    * Resume a previous batch: re-read this source without showing the file
    * dialog again. Only folder and archive sources can resume. The source
-   * list must be identical to the batch the offset came from.
+   * list must be identical to the batch the offset came from. When set,
+   * `mode` is ignored (the resume branch runs first).
    */
   resume?: { path: string; kind: 'folder' | 'archive' }
   /**

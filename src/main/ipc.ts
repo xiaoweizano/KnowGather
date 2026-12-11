@@ -248,7 +248,7 @@ export function registerIpcHandlers(
     if (resume) {
       // Resuming re-reads the remembered source directly; no dialog, no owner.
       const result = await importSources([resume], { offset: parseImportOffset(request) })
-      return toImportPreview(result, { path: resume.path, kind: resume.kind })
+      return toImportPreview(result, resume)
     }
 
     const mode = parseImportRequest(request)
@@ -268,9 +268,11 @@ export function registerIpcHandlers(
       kind: mode === 'folder' ? 'folder' : mode === 'archive' ? 'archive' : 'file',
     }))
     const result = await importSources(sources)
-    // Single files cannot resume (the selection is a loose set); a folder or
-    // archive keeps its path so the next batch re-reads it.
-    const source = mode === 'folder' || mode === 'archive'
+    // Single files cannot resume (the selection is a loose set). A folder or
+    // archive keeps its path so the next batch re-reads it — but only when
+    // exactly one was picked: several archives import as one batch whose
+    // total/processed span every source, so a per-source offset would misalign.
+    const source = (mode === 'folder' || mode === 'archive') && selection.filePaths.length === 1
       ? { path: selection.filePaths[0]!, kind: mode === 'folder' ? ('folder' as const) : ('archive' as const) }
       : null
     return toImportPreview(result, source)
@@ -846,7 +848,10 @@ function parseImportResume(value: unknown): { path: string; kind: 'folder' | 'ar
 
 function parseImportOffset(value: unknown): number {
   const offset = (value as { offset?: unknown } | undefined)?.offset
-  if (typeof offset !== 'number' || !Number.isInteger(offset) || offset < 0) return 0
+  if (offset === undefined) return 0
+  if (typeof offset !== 'number' || !Number.isInteger(offset) || offset < 0) {
+    throw new TypeError('Invalid import offset')
+  }
   return offset
 }
 

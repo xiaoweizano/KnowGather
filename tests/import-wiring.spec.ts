@@ -70,6 +70,14 @@ describe('import wiring', () => {
     // Without the variable the real dialog must be shown.
     expect(ipc).toContain('await showDialog(')
   })
+
+  it('only offers resume for a single folder or archive', () => {
+    const ipc = source('../src/main/ipc.ts')
+
+    // Multi-select archives share one batch, so a per-source offset cannot
+    // resume them; the handler must fall back to an unresumable result.
+    expect(ipc).toContain('selection.filePaths.length === 1')
+  })
 })
 
 describe('front matter tolerance', () => {

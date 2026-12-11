@@ -26,6 +26,7 @@ export function validateDocumentSavePayload(value: unknown): DocumentSavePayload
       : { sourceJournalId: expectNullableId(candidate.sourceJournalId, 'sourceJournalId') }),
     ...(sourceUrl === undefined ? {} : { sourceUrl }),
     ...(vaultPath === undefined ? {} : { vaultPath }),
+    ...(candidate.manual === true ? { manual: true } : {}),
   }
 }
 
@@ -57,6 +58,7 @@ export function validateJournalSavePayload(value: unknown): JournalSavePayload {
       ? {}
       : { documentId: expectNullableId(candidate.documentId, 'documentId') }),
     ...(vaultPath === undefined ? {} : { vaultPath }),
+    ...(candidate.manual === true ? { manual: true } : {}),
   }
 }
 

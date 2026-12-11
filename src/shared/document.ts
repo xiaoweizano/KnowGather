@@ -67,6 +67,8 @@ export interface DocumentSavePayload {
   sourceJournalId?: string | null
   sourceUrl?: string | null
   vaultPath?: string | null
+  /** Renderer hint: this save was user-initiated, so it counts on the heatmap. */
+  manual?: boolean
 }
 
 export interface CategoryRecord {
@@ -231,6 +233,8 @@ export interface JournalSavePayload {
   createdAt?: string
   documentId?: string | null
   vaultPath?: string | null
+  /** Renderer hint: this save was user-initiated, so it counts on the heatmap. */
+  manual?: boolean
 }
 
 export interface SaveReceipt {

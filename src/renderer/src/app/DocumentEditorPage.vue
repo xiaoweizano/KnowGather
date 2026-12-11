@@ -146,8 +146,9 @@ function handleAppShortcut(event: KeyboardEvent): void {
       break
     case 'save-now':
       event.preventDefault()
-      void documentStore.saveNow()
-      void documentStore.saveJournalNow()
+      // A user-initiated save counts as one heatmap edit; autosaves do not.
+      void documentStore.saveNow(true)
+      void documentStore.saveJournalNow(true)
       showPageToast(t('common.saved'))
       break
     case 'fold-all':

@@ -129,7 +129,8 @@ export const useDocumentStore = defineStore('document', () => {
     if (saveController.value) return
     saveController.value = new AutoSaveController({
       delay: 850,
-      save: (payload) => api.documents.save(payload),
+      save: (payload, { manual }) =>
+        api.documents.save({ ...payload, manual: manual || undefined }),
       onStateChange: (state) => {
         saveState.value = state
         syncCloseGuard()
@@ -144,7 +145,8 @@ export const useDocumentStore = defineStore('document', () => {
     if (journalSaveController.value) return
     journalSaveController.value = new AutoSaveController({
       delay: 850,
-      save: (payload) => api.journals.save(toJournalSavePayloadForWrite(payload)),
+      save: (payload, { manual }) =>
+        api.journals.save({ ...toJournalSavePayloadForWrite(payload), manual: manual || undefined }),
       onStateChange: (state) => {
         journalSaveState.value = state
         syncCloseGuard()
@@ -776,9 +778,10 @@ export const useDocumentStore = defineStore('document', () => {
     journalSaveController.value?.schedule(currentJournal.value)
   }
 
-  async function saveJournalNow(): Promise<boolean> {
+  /** See `saveNow`: `manual` marks a user-initiated save for the heatmap. */
+  async function saveJournalNow(manual = false): Promise<boolean> {
     initJournalAutoSave()
-    return (await journalSaveController.value?.flush()) ?? true
+    return (await journalSaveController.value?.flush(manual)) ?? true
   }
 
   function syncSavedJournal(savedRevision: number, savedVersion: number, savedAt: string): void {
@@ -1130,9 +1133,14 @@ export const useDocumentStore = defineStore('document', () => {
     saveController.value?.schedule(toSavePayload(current.value))
   }
 
-  async function saveNow(): Promise<boolean> {
+  /**
+   * Flushes the pending document payload. `manual` marks a user-initiated save
+   * (Ctrl+S) so the main process counts it as one heatmap edit; internal
+   * flushes before navigation, patch or export stay uncounted.
+   */
+  async function saveNow(manual = false): Promise<boolean> {
     initAutoSave()
-    return (await saveController.value?.flush()) ?? true
+    return (await saveController.value?.flush(manual)) ?? true
   }
 
   function retrySave(): Promise<boolean> {

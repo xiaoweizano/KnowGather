@@ -13,7 +13,8 @@ export interface AutoSaveState {
 
 export interface AutoSaveOptions<TPayload extends { revision: number }> {
   delay?: number
-  save: (payload: TPayload) => Promise<SaveReceipt>
+  /** `manual` is true when a user action (e.g. Ctrl+S) forced the flush. */
+  save: (payload: TPayload, context: { manual: boolean }) => Promise<SaveReceipt>
   onStateChange?: (state: AutoSaveState) => void
 }
 
@@ -57,7 +58,11 @@ export class AutoSaveController<TPayload extends { revision: number } = { revisi
     }, this.delay)
   }
 
-  async flush(): Promise<boolean> {
+  /**
+   * Writes the pending payload. `manual` marks a user-initiated save so the
+   * activity store can count it; timer-driven flushes stay uncounted.
+   */
+  async flush(manual = false): Promise<boolean> {
     this.clearTimer()
     if (this.inFlight) {
       await this.inFlight
@@ -72,7 +77,7 @@ export class AutoSaveController<TPayload extends { revision: number } = { revisi
 
     this.inFlight = (async () => {
       try {
-        const receipt = await this.save(payload)
+        const receipt = await this.save(payload, { manual })
         this.setState({
           phase: this.pending ? 'dirty' : 'saved',
           savedRevision: receipt.revision,

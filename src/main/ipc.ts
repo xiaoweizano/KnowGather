@@ -104,10 +104,14 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC_CHANNELS.documentsSave, async (_event, payload) => {
     const validated = validateDocumentSavePayload(payload)
     const receipt = await repository.save(validated)
+    // Autosave keeps data safe without inflating the heatmap: only a
+    // user-initiated save (manual flag) or a new record counts as an edit.
     // An imported file carries the date it was written on; that save counts on
     // its own day rather than today. Later edits always count today.
-    const when = receipt.created ? new Date(receipt.savedAt) : new Date()
-    void activity?.record({ kind: 'document', characters: countCharacters(validated.content), now: when })
+    if (receipt.created || validated.manual) {
+      const when = receipt.created ? new Date(receipt.savedAt) : new Date()
+      void activity?.record({ kind: 'document', characters: countCharacters(validated.content), now: when })
+    }
     options?.onKnowledgeChanged?.()
     return receipt
   })
@@ -138,11 +142,12 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC_CHANNELS.journalsSave, async (_event, payload) => {
     const validated = validateJournalSavePayload(payload)
     // Metadata patches (rename, link, category) send the whole record; only a
-    // new entry or actual content change counts as an edit on the heatmap.
+    // new entry or a user-initiated save with an actual content change counts
+    // as an edit on the heatmap.
     const previous = await repository.getJournal(validated.id)
     const receipt = await repository.saveJournal(validated)
     const contentChanged = !previous || JSON.stringify(previous.content) !== JSON.stringify(validated.content)
-    if (receipt.created || contentChanged) {
+    if (receipt.created || (validated.manual && contentChanged)) {
       // An imported journal carries the day it was written on, so its activity
       // belongs to that day rather than today.
       const when = receipt.created ? new Date(receipt.savedAt) : new Date()

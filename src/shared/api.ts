@@ -45,6 +45,18 @@ import type {
 export interface ImportRequest {
   /** "files" picks individual files, "folder" a directory, "archive" a zip. */
   mode: 'files' | 'folder' | 'archive'
+  /**
+   * Resume a previous batch: re-read this source without showing the file
+   * dialog again. Only folder and archive sources can resume. The source
+   * list must be identical to the batch the offset came from.
+   */
+  resume?: { path: string; kind: 'folder' | 'archive' }
+  /**
+   * Importable files to skip before converting (earlier batches' consumed
+   * count). Positions are only stable when resuming the same, unchanged
+   * source; a changed source silently misaligns the offset.
+   */
+  offset?: number
 }
 
 export interface ImportedDocumentPayload {
@@ -72,6 +84,12 @@ export interface ImportPreviewResult {
   failures: ImportFailurePayload[]
   skipped: ImportFailurePayload[]
   canceled: boolean
+  /** Importable files found in the scan, across every batch. */
+  total: number
+  /** Importable files this batch consumed (converted or failed conversion). */
+  processed: number
+  /** Where a follow-up batch would continue; null for single-file imports. */
+  source: { path: string; kind: 'folder' | 'archive' } | null
 }
 
 /** What the tray/notification asked the renderer to show. */

@@ -183,7 +183,7 @@ const browserApi: ShizhiApi = {
     },
   },
   imports: {
-    pick: async () => ({ canceled: true, documents: [], failures: [], skipped: [] }),
+    pick: async () => ({ canceled: true, documents: [], failures: [], skipped: [], total: 0, processed: 0, source: null }),
   },
   clipper: {
     fetch: async () => {

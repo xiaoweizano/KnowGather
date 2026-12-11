@@ -53,7 +53,14 @@ import { RESET_USER_DATA_MARKER } from './resetData.js'
 import { tm } from './locale.js'
 import { documentToPlainMarkdown } from '../shared/documentText.js'
 import { AtomicDocumentRepository } from './documentRepository.js'
-import { ARCHIVE_EXTENSIONS, SUPPORTED_EXTENSIONS, UNSUPPORTED_WORD_EXTENSIONS, importSources, type ImportSource } from './importers/importer.js'
+import {
+  ARCHIVE_EXTENSIONS,
+  SUPPORTED_EXTENSIONS,
+  UNSUPPORTED_WORD_EXTENSIONS,
+  importSources,
+  type ImportConversionResult,
+  type ImportSource,
+} from './importers/importer.js'
 
 export interface IpcHandlerOptions {
   setHasUnsavedChanges(hasUnsavedChanges: boolean): void
@@ -237,6 +244,13 @@ export function registerIpcHandlers(
   })
 
   ipcMain.handle(IPC_CHANNELS.importsPick, async (event, request) => {
+    const resume = parseImportResume(request)
+    if (resume) {
+      // Resuming re-reads the remembered source directly; no dialog, no owner.
+      const result = await importSources([resume], { offset: parseImportOffset(request) })
+      return toImportPreview(result, { path: resume.path, kind: resume.kind })
+    }
+
     const mode = parseImportRequest(request)
     const owner = ElectronBrowserWindow.fromWebContents(event.sender)
     const injectedPaths = readInjectedSelection(mode)
@@ -254,21 +268,12 @@ export function registerIpcHandlers(
       kind: mode === 'folder' ? 'folder' : mode === 'archive' ? 'archive' : 'file',
     }))
     const result = await importSources(sources)
-
-    return {
-      canceled: false,
-      documents: result.documents.map((document) => ({
-        title: document.title,
-        html: document.html,
-        format: document.format,
-        sourceLabel: document.sourceLabel,
-        date: document.date,
-        encoding: document.encoding,
-        warnings: document.warnings,
-      })),
-      failures: result.failures,
-      skipped: result.skipped,
-    } satisfies ImportPreviewResult
+    // Single files cannot resume (the selection is a loose set); a folder or
+    // archive keeps its path so the next batch re-reads it.
+    const source = mode === 'folder' || mode === 'archive'
+      ? { path: selection.filePaths[0]!, kind: mode === 'folder' ? ('folder' as const) : ('archive' as const) }
+      : null
+    return toImportPreview(result, source)
   })
 
   ipcMain.handle(IPC_CHANNELS.clipperFetch, async (_event, url) => clipUrl(assertString(url)))
@@ -805,6 +810,46 @@ function parseImportRequest(value: unknown): ImportRequest['mode'] {
   throw new TypeError(tm('errorInvalidImportMode'))
 }
 
+function toImportPreview(
+  result: ImportConversionResult,
+  source: { path: string; kind: 'folder' | 'archive' } | null,
+): ImportPreviewResult {
+  return {
+    canceled: false,
+    documents: result.documents.map((document) => ({
+      title: document.title,
+      html: document.html,
+      format: document.format,
+      sourceLabel: document.sourceLabel,
+      date: document.date,
+      encoding: document.encoding,
+      warnings: document.warnings,
+    })),
+    failures: result.failures,
+    skipped: result.skipped,
+    total: result.total,
+    processed: result.processed,
+    source,
+  }
+}
+
+/** A resume request re-reads a known source instead of showing the dialog. */
+function parseImportResume(value: unknown): { path: string; kind: 'folder' | 'archive' } | null {
+  const resume = (value as { resume?: unknown } | undefined)?.resume
+  if (resume === undefined || resume === null) return null
+  if (typeof resume !== 'object' || Array.isArray(resume)) throw new TypeError('Invalid import resume')
+  const { path, kind } = resume as { path?: unknown; kind?: unknown }
+  if (typeof path !== 'string' || path.length === 0) throw new TypeError('Invalid import resume path')
+  if (kind !== 'folder' && kind !== 'archive') throw new TypeError('Invalid import resume kind')
+  return { path, kind }
+}
+
+function parseImportOffset(value: unknown): number {
+  const offset = (value as { offset?: unknown } | undefined)?.offset
+  if (typeof offset !== 'number' || !Number.isInteger(offset) || offset < 0) return 0
+  return offset
+}
+
 /**
  * Test hook for automated acceptance runs.
  *
@@ -854,7 +899,7 @@ function parseImageSaveRequest(value: unknown): ImageSaveRequest {
 }
 
 function emptyImportResult(canceled: boolean): ImportPreviewResult {
-  return { canceled, documents: [], failures: [], skipped: [] }
+  return { canceled, documents: [], failures: [], skipped: [], total: 0, processed: 0, source: null }
 }
 
 interface BytesSaveRequest {

@@ -107,6 +107,33 @@ function mergeSummary<T extends { id: string }>(list: T[], summary: T): T[] {
     : [...list, summary]
 }
 
+/**
+ * Folds a batch's skips into the accumulated list without repeats.
+ *
+ * Resuming re-scans the source, so collection-level notices — the too-many-files
+ * cap, oversized files skipped while walking a folder — are reported once per
+ * batch with the same code and label. Keep the first copy.
+ */
+function dedupeSkipped(entries: ImportIssue[]): ImportIssue[] {
+  const seen = new Set<string>()
+  return entries.filter((entry) => {
+    const key = `${entry.code ?? ''} ${entry.sourceLabel}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+/**
+ * Drops "this batch was truncated" notices once the whole source is consumed:
+ * after the final batch they describe nothing the user still has to act on.
+ * `failed`/`empty` are real per-file problems and are left untouched.
+ */
+function finalizeSkipped(outcome: ImportOutcome): void {
+  if (outcome.total === undefined || (outcome.consumed ?? 0) < outcome.total) return
+  outcome.skipped = outcome.skipped.filter((entry) => entry.code !== 'tooManyFiles' && entry.code !== 'tooLargeBatch')
+}
+
 export const useDocumentStore = defineStore('document', () => {
   const api = getShizhiApi()
   const current = ref<DocumentRecord | null>(null)
@@ -992,91 +1019,106 @@ export const useDocumentStore = defineStore('document', () => {
     // written yet, the offset must not advance, or a later resume would
     // silently skip this whole batch.
     const consumedBefore = outcome.consumed ?? 0
-    outcome.failed.push(...preview.failures)
-    outcome.skipped.push(...preview.skipped)
-    outcome.total = preview.total
-    outcome.consumed = (outcome.consumed ?? 0) + preview.processed
-    outcome.resume = preview.source
+    // Failures accumulate across batches, so the empty-batch message must only
+    // reflect failures seen in this batch.
+    const failuresBefore = outcome.failed.length
+    // The accumulated skip list, restored if this batch is aborted before any
+    // write (see the unsaved-journal branch).
+    const skippedBefore = outcome.skipped
+    try {
+      outcome.failed.push(...preview.failures)
+      outcome.skipped = dedupeSkipped([...outcome.skipped, ...preview.skipped])
+      outcome.total = preview.total
+      outcome.consumed = (outcome.consumed ?? 0) + preview.processed
+      // Merge is a one-shot append into the open document: a resume would turn
+      // the remaining files into new journals instead. Never resumable, even
+      // though the main process reports a source.
+      outcome.resume = options.merge ? null : preview.source
 
-    const prepared: Array<{ title: string; content: TiptapDocument; sourceLabel: string; date: string | null }> = []
-    for (const document of preview.documents) {
-      try {
-        const { document: content, embeddedImages } = htmlToDocument(document.html)
-        const hydrated = await hydrateEmbeddedImages(content, embeddedImages)
-        if (isDocumentEmpty(hydrated)) {
-          outcome.empty.push(document.sourceLabel)
-          continue
+      const prepared: Array<{ title: string; content: TiptapDocument; sourceLabel: string; date: string | null }> = []
+      for (const document of preview.documents) {
+        try {
+          const { document: content, embeddedImages } = htmlToDocument(document.html)
+          const hydrated = await hydrateEmbeddedImages(content, embeddedImages)
+          if (isDocumentEmpty(hydrated)) {
+            outcome.empty.push(document.sourceLabel)
+            continue
+          }
+          prepared.push({ title: document.title, content: hydrated, sourceLabel: document.sourceLabel, date: document.date })
+        } catch (cause) {
+          outcome.failed.push({ sourceLabel: document.sourceLabel, reason: message(cause, '内容解析失败'), code: 'parseFailed' })
         }
-        prepared.push({ title: document.title, content: hydrated, sourceLabel: document.sourceLabel, date: document.date })
-      } catch (cause) {
-        outcome.failed.push({ sourceLabel: document.sourceLabel, reason: message(cause, '内容解析失败'), code: 'parseFailed' })
       }
-    }
 
-    if (!prepared.length) {
-      error.value = outcome.failed.length ? '所选文件都无法导入' : null
-      return
-    }
-
-    if (options.merge) {
-      const merged = mergeIntoCurrent(prepared.map((item) => item.content))
-      if (!merged) {
-        outcome.failed.push({ sourceLabel: translate('import.source.merge'), reason: '当前没有打开的文档', code: 'mergeNoDocument' })
+      if (!prepared.length) {
+        error.value = outcome.failed.length > failuresBefore ? '所选文件都无法导入' : null
         return
       }
-      // Merge is a one-shot append into the open document; resume semantics do
-      // not apply, even though the main process reports a non-empty source.
-      outcome.resume = null
-      outcome.created += prepared.length
-      return
-    }
 
-    if (!(await saveJournalNow())) {
-      // Roll back the offset: once the user saves the journal and retries the
-      // resume, this batch must be re-read from its beginning.
-      outcome.consumed = consumedBefore
-      outcome.failed.push({ sourceLabel: translate('import.source.import'), reason: '当前日志尚未保存，请稍后重试', code: 'documentUnsaved' })
-      return
-    }
-
-    const created: JournalRecord[] = []
-    for (const item of prepared) {
-      const occurrence = item.date ? dayKeyToLocalNoonIso(item.date) : null
-      const record: JournalRecord = {
-        id: crypto.randomUUID(),
-        title: item.title.trim() || '无标题日志',
-        content: cloneDocumentJson(item.content),
-        categoryId: null,
-        revision: 0,
-        version: 1,
-        createdAt: occurrence ?? new Date().toISOString(),
-        updatedAt: occurrence ?? new Date().toISOString(),
-        deletedAt: null,
-        documentId: null,
+      if (options.merge) {
+        const merged = mergeIntoCurrent(prepared.map((item) => item.content))
+        if (!merged) {
+          outcome.failed.push({ sourceLabel: translate('import.source.merge'), reason: '当前没有打开的文档', code: 'mergeNoDocument' })
+          return
+        }
+        outcome.created += prepared.length
+        return
       }
-      try {
-        const receipt = await api.journals.save({
-          ...toJournalSavePayload(record),
-          ...(occurrence ? { createdAt: occurrence } : {}),
-        })
-        created.push({
-          ...record,
-          revision: receipt.revision,
-          version: receipt.version,
-          createdAt: receipt.savedAt,
-          updatedAt: receipt.savedAt,
-        })
-        outcome.created += 1
-        if (item.date) outcome.dated += 1
-      } catch (cause) {
-        outcome.failed.push({ sourceLabel: item.sourceLabel, reason: message(cause, '保存失败'), code: 'saveFailed' })
-      }
-    }
 
-    if (created.length) {
-      journals.value = sortByUpdatedAt(created.reduce((list, entry) => mergeSummary(list, summaryOfJournal(entry)), journals.value))
-      error.value = null
-      await refreshActivity()
+      if (!(await saveJournalNow())) {
+        // Roll back the offset: once the user saves the journal and retries the
+        // resume, this batch must be re-read from its beginning. The skip list
+        // holds this batch's collection notices, so restore it too; otherwise
+        // the retried batch would be deduped away as already-reported.
+        outcome.consumed = consumedBefore
+        outcome.skipped = skippedBefore
+        outcome.failed.push({ sourceLabel: translate('import.source.import'), reason: '当前日志尚未保存，请稍后重试', code: 'documentUnsaved' })
+        return
+      }
+
+      const created: JournalRecord[] = []
+      for (const item of prepared) {
+        const occurrence = item.date ? dayKeyToLocalNoonIso(item.date) : null
+        const record: JournalRecord = {
+          id: crypto.randomUUID(),
+          title: item.title.trim() || '无标题日志',
+          content: cloneDocumentJson(item.content),
+          categoryId: null,
+          revision: 0,
+          version: 1,
+          createdAt: occurrence ?? new Date().toISOString(),
+          updatedAt: occurrence ?? new Date().toISOString(),
+          deletedAt: null,
+          documentId: null,
+        }
+        try {
+          const receipt = await api.journals.save({
+            ...toJournalSavePayload(record),
+            ...(occurrence ? { createdAt: occurrence } : {}),
+          })
+          created.push({
+            ...record,
+            revision: receipt.revision,
+            version: receipt.version,
+            createdAt: receipt.savedAt,
+            updatedAt: receipt.savedAt,
+          })
+          outcome.created += 1
+          if (item.date) outcome.dated += 1
+        } catch (cause) {
+          outcome.failed.push({ sourceLabel: item.sourceLabel, reason: message(cause, '保存失败'), code: 'saveFailed' })
+        }
+      }
+
+      if (created.length) {
+        journals.value = sortByUpdatedAt(created.reduce((list, entry) => mergeSummary(list, summaryOfJournal(entry)), journals.value))
+        error.value = null
+        await refreshActivity()
+      }
+    } finally {
+      // Every exit path (including early aborts) reports the same final skips,
+      // so a truncated-batch notice never outlives the last batch.
+      finalizeSkipped(outcome)
     }
   }
 

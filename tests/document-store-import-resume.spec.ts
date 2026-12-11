@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { createDocumentRecord, EMPTY_DOCUMENT } from '../src/shared/document'
 
 // The store parses imported HTML through Tiptap, which needs a DOM. The node
 // test environment has none, so stub the parser; the store wiring (offsets,
@@ -24,22 +23,13 @@ interface JournalPayload { id: string; title: string; revision: number; version:
 function installWindow(
   pickResults: Array<Record<string, unknown>>,
   failures: string[] = [],
-  options: { withDocument?: boolean } = {},
 ) {
   const saved: JournalPayload[] = []
   const requests: Array<Record<string, unknown>> = []
   let pickIndex = 0
-  const document = options.withDocument
-    ? createDocumentRecord({
-        id: 'doc-merge-target',
-        title: '当前文档',
-        content: EMPTY_DOCUMENT,
-        now: '2026-12-11T08:00:00.000Z',
-      })
-    : null
   const api = {
     platform: 'win32',
-    documents: { list: async () => (document ? [document] : []), get: async () => document, save: async () => { throw new Error('not used') }, remove: async () => undefined },
+    documents: { list: async () => [], get: async () => null, save: async () => { throw new Error('not used') }, remove: async () => undefined },
     categories: { list: async () => [], save: async () => { throw new Error('not used') }, remove: async () => undefined },
     journals: {
       list: async () => [],
@@ -83,6 +73,7 @@ function previewBatch(
   processed: number,
   total: number,
   failures: Array<{ sourceLabel: string; reason: string }> = [],
+  skipped: Array<{ sourceLabel: string; reason: string; code?: string; params?: Record<string, string | number> }> = [],
 ) {
   return {
     documents: Array.from({ length: count }, (_, index) => ({
@@ -94,7 +85,7 @@ function previewBatch(
       warnings: [],
     })),
     failures,
-    skipped: [],
+    skipped,
     total,
     processed,
     source: { path: 'C:/历史日志.zip', kind: 'archive' },
@@ -139,7 +130,7 @@ describe('document store import resume', () => {
   })
 
   it('merges preview failures into the outcome', async () => {
-    installWindow([previewBatch(0, 3, 3, 3, [{ sourceLabel: 'x.txt', reason: 'r' }])], [])
+    installWindow([previewBatch(0, 3, 3, 3, [{ sourceLabel: 'x.txt', reason: 'r' }])])
     const { useDocumentStore } = await import('../src/renderer/src/stores/document')
     const store = useDocumentStore()
 
@@ -149,21 +140,57 @@ describe('document store import resume', () => {
     // Dialog decides via remaining > 0; the store only exposes the numbers.
     expect(outcome.created).toBe(3)
     // Preview-reported failures land in the outcome untouched.
-    expect(outcome.failed).toContainEqual({ sourceLabel: 'x.txt', reason: 'r' })
+    expect(outcome.failed).toContainEqual(expect.objectContaining({ sourceLabel: 'x.txt', reason: 'r' }))
   })
 
-  it('marks merge imports as non-resumable', async () => {
-    installWindow([previewBatch(0, 2, 2, 2)], [], { withDocument: true })
+  it('marks merge imports as non-resumable even when the merge is refused', async () => {
+    // No documents in the library, so nothing is open to merge into.
+    installWindow([previewBatch(0, 2, 2, 2)])
     const { useDocumentStore } = await import('../src/renderer/src/stores/document')
     const store = useDocumentStore()
     await store.initialize()
 
     const outcome = await store.importDocuments({ mode: 'archive', categoryId: null, merge: true })
 
-    expect(outcome.created).toBe(2)
-    // Merge is a one-shot append into the open document; the dialog must not
-    // be offered a resume even though the main process reported a source.
+    // Without an open document the merge is refused; it must still be
+    // non-resumable so the dialog cannot offer to resume it as journals.
+    expect(outcome.created).toBe(0)
     expect(outcome.resume).toBeNull()
+    expect(outcome.failed).toContainEqual(
+      expect.objectContaining({ code: 'mergeNoDocument' }),
+    )
     store.dispose()
+  })
+
+  it('dedupes repeated truncation skips and clears them once fully consumed', async () => {
+    const truncation = {
+      sourceLabel: 'C:/历史日志.zip',
+      reason: '超过单次导入上限（2 个文件）',
+      code: 'tooManyFiles',
+      params: { count: 2 },
+    }
+    const { saved } = installWindow([
+      previewBatch(0, 2, 2, 5, [], [truncation]),
+      previewBatch(2, 2, 2, 5, [], [truncation]),
+      previewBatch(4, 1, 1, 5, [], [truncation]),
+    ])
+    const { useDocumentStore } = await import('../src/renderer/src/stores/document')
+    const store = useDocumentStore()
+
+    const first = await store.importDocuments({ mode: 'archive', categoryId: null, merge: false })
+    // Still mid-source: the truncation notice is shown, once.
+    expect(first.consumed).toBeLessThan(first.total!)
+    expect(first.skipped.filter((entry) => entry.code === 'tooManyFiles')).toHaveLength(1)
+
+    const second = await store.continueImport(first, { categoryId: null })
+    expect(second.consumed).toBeLessThan(second.total!)
+    // The second batch re-reports the same cap; the notice must not duplicate.
+    expect(second.skipped).toHaveLength(1)
+
+    const third = await store.continueImport(second, { categoryId: null })
+    expect(third.consumed).toBe(5)
+    // Fully consumed: the "batch was truncated" notice no longer applies.
+    expect(third.skipped).toEqual([])
+    expect(saved).toHaveLength(5)
   })
 })

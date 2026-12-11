@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import { createDocumentRecord, EMPTY_DOCUMENT } from '../src/shared/document'
 
 // The store parses imported HTML through Tiptap, which needs a DOM. The node
 // test environment has none, so stub the parser; the store wiring (offsets,
@@ -20,13 +21,25 @@ vi.mock('../src/renderer/src/services/importService', async (importOriginal) => 
 
 interface JournalPayload { id: string; title: string; revision: number; version: number; savedAt: string }
 
-function installWindow(pickResults: Array<Record<string, unknown>>, failures: string[] = []) {
+function installWindow(
+  pickResults: Array<Record<string, unknown>>,
+  failures: string[] = [],
+  options: { withDocument?: boolean } = {},
+) {
   const saved: JournalPayload[] = []
   const requests: Array<Record<string, unknown>> = []
   let pickIndex = 0
+  const document = options.withDocument
+    ? createDocumentRecord({
+        id: 'doc-merge-target',
+        title: '当前文档',
+        content: EMPTY_DOCUMENT,
+        now: '2026-12-11T08:00:00.000Z',
+      })
+    : null
   const api = {
     platform: 'win32',
-    documents: { list: async () => [], get: async () => null, save: async () => { throw new Error('not used') }, remove: async () => undefined },
+    documents: { list: async () => (document ? [document] : []), get: async () => document, save: async () => { throw new Error('not used') }, remove: async () => undefined },
     categories: { list: async () => [], save: async () => { throw new Error('not used') }, remove: async () => undefined },
     journals: {
       list: async () => [],
@@ -64,7 +77,13 @@ function installWindow(pickResults: Array<Record<string, unknown>>, failures: st
   return { saved, requests }
 }
 
-function previewBatch(offsetBase: number, count: number, processed: number, total: number) {
+function previewBatch(
+  offsetBase: number,
+  count: number,
+  processed: number,
+  total: number,
+  failures: Array<{ sourceLabel: string; reason: string }> = [],
+) {
   return {
     documents: Array.from({ length: count }, (_, index) => ({
       title: `day-${offsetBase + index}`,
@@ -74,7 +93,7 @@ function previewBatch(offsetBase: number, count: number, processed: number, tota
       date: null,
       warnings: [],
     })),
-    failures: [],
+    failures,
     skipped: [],
     total,
     processed,
@@ -89,7 +108,7 @@ beforeEach(() => {
 
 describe('document store import resume', () => {
   it('continues from the consumed offset and accumulates the outcome', async () => {
-    const { requests } = installWindow([
+    const { requests, saved } = installWindow([
       previewBatch(0, 2, 2, 5),
       previewBatch(2, 3, 3, 5),
     ])
@@ -115,10 +134,12 @@ describe('document store import resume', () => {
     })
     // The original outcome is untouched (dialog replaces it wholesale).
     expect(first.created).toBe(2)
+    // Both batches together persist five journal entries.
+    expect(saved).toHaveLength(5)
   })
 
-  it('reports remaining=0 sources as non-resumable and keeps failures', async () => {
-    installWindow([previewBatch(0, 3, 3, 3)], [])
+  it('merges preview failures into the outcome', async () => {
+    installWindow([previewBatch(0, 3, 3, 3, [{ sourceLabel: 'x.txt', reason: 'r' }])], [])
     const { useDocumentStore } = await import('../src/renderer/src/stores/document')
     const store = useDocumentStore()
 
@@ -127,5 +148,22 @@ describe('document store import resume', () => {
     expect(outcome.consumed).toBe(3)
     // Dialog decides via remaining > 0; the store only exposes the numbers.
     expect(outcome.created).toBe(3)
+    // Preview-reported failures land in the outcome untouched.
+    expect(outcome.failed).toContainEqual({ sourceLabel: 'x.txt', reason: 'r' })
+  })
+
+  it('marks merge imports as non-resumable', async () => {
+    installWindow([previewBatch(0, 2, 2, 2)], [], { withDocument: true })
+    const { useDocumentStore } = await import('../src/renderer/src/stores/document')
+    const store = useDocumentStore()
+    await store.initialize()
+
+    const outcome = await store.importDocuments({ mode: 'archive', categoryId: null, merge: true })
+
+    expect(outcome.created).toBe(2)
+    // Merge is a one-shot append into the open document; the dialog must not
+    // be offered a resume even though the main process reported a source.
+    expect(outcome.resume).toBeNull()
+    store.dispose()
   })
 })

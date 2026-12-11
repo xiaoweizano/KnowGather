@@ -971,8 +971,11 @@ export const useDocumentStore = defineStore('document', () => {
       })
     } catch (cause) {
       outcome.failed.push({ sourceLabel: translate('import.source.import'), reason: message(cause, '无法读取所选内容'), code: 'readFailed' })
+      error.value = message(cause, '导入失败')
       return outcome
     }
+    // A resume pick never opens a dialog in the main process, so `canceled` is
+    // always false here; the branch is kept defensively.
     if (preview.canceled) return outcome
 
     await importBatchInto(outcome, preview, { categoryId: options.categoryId, merge: false })
@@ -985,6 +988,10 @@ export const useDocumentStore = defineStore('document', () => {
     preview: ImportPreviewResult,
     options: { categoryId: string | null; merge: boolean },
   ): Promise<void> {
+    // Snapshot for the unsaved-journal abort below: when nothing has been
+    // written yet, the offset must not advance, or a later resume would
+    // silently skip this whole batch.
+    const consumedBefore = outcome.consumed ?? 0
     outcome.failed.push(...preview.failures)
     outcome.skipped.push(...preview.skipped)
     outcome.total = preview.total
@@ -1017,11 +1024,17 @@ export const useDocumentStore = defineStore('document', () => {
         outcome.failed.push({ sourceLabel: translate('import.source.merge'), reason: '当前没有打开的文档', code: 'mergeNoDocument' })
         return
       }
+      // Merge is a one-shot append into the open document; resume semantics do
+      // not apply, even though the main process reports a non-empty source.
+      outcome.resume = null
       outcome.created += prepared.length
       return
     }
 
     if (!(await saveJournalNow())) {
+      // Roll back the offset: once the user saves the journal and retries the
+      // resume, this batch must be re-read from its beginning.
+      outcome.consumed = consumedBefore
       outcome.failed.push({ sourceLabel: translate('import.source.import'), reason: '当前日志尚未保存，请稍后重试', code: 'documentUnsaved' })
       return
     }

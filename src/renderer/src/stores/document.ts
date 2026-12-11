@@ -18,6 +18,7 @@ import {
   type TiptapNode,
 } from '../../../shared/document'
 import { dayKeyToLocalNoonIso, type ActivityPayload } from '../../../shared/settings'
+import type { ImportPreviewResult } from '../../../shared/api'
 import { countDocumentCharacters as countCharacters, documentToPlainMarkdown } from '../../../shared/documentText'
 import { getShizhiApi } from '../services/api'
 import { AutoSaveController, type AutoSaveState } from '../services/autosave'
@@ -64,6 +65,12 @@ export interface ImportOutcome {
   /** How many of the created documents were filed under a past date. */
   dated: number
   canceled: boolean
+  /** Importable files across the whole source (every batch); set after a pick. */
+  total?: number
+  /** Importable files consumed so far, this batch plus earlier ones. */
+  consumed?: number
+  /** Where the next batch continues; null when the source cannot resume. */
+  resume?: { path: string; kind: 'folder' | 'archive' } | null
 }
 
 const idleSaveState = (): AutoSaveState => ({
@@ -934,8 +941,55 @@ export const useDocumentStore = defineStore('document', () => {
       return outcome
     }
 
+    await importBatchInto(outcome, preview, options)
+    return outcome
+  }
+
+  /**
+   * Continues a previous import past the per-batch cap: re-reads the same
+   * source with an offset and returns a fresh accumulated outcome, leaving the
+   * previous one untouched so the dialog can swap it wholesale.
+   */
+  async function continueImport(
+    previous: ImportOutcome,
+    options: { categoryId: string | null },
+  ): Promise<ImportOutcome> {
+    const outcome: ImportOutcome = {
+      ...previous,
+      failed: [...previous.failed],
+      skipped: [...previous.skipped],
+      empty: [...previous.empty],
+    }
+    if (!outcome.resume) return outcome
+
+    let preview
+    try {
+      preview = await api.imports.pick({
+        mode: outcome.resume.kind === 'folder' ? 'folder' : 'archive',
+        resume: outcome.resume,
+        offset: outcome.consumed ?? 0,
+      })
+    } catch (cause) {
+      outcome.failed.push({ sourceLabel: translate('import.source.import'), reason: message(cause, '无法读取所选内容'), code: 'readFailed' })
+      return outcome
+    }
+    if (preview.canceled) return outcome
+
+    await importBatchInto(outcome, preview, { categoryId: options.categoryId, merge: false })
+    return outcome
+  }
+
+  /** Runs one picked batch into `outcome`: stats, parse, then journal writes. */
+  async function importBatchInto(
+    outcome: ImportOutcome,
+    preview: ImportPreviewResult,
+    options: { categoryId: string | null; merge: boolean },
+  ): Promise<void> {
     outcome.failed.push(...preview.failures)
     outcome.skipped.push(...preview.skipped)
+    outcome.total = preview.total
+    outcome.consumed = (outcome.consumed ?? 0) + preview.processed
+    outcome.resume = preview.source
 
     const prepared: Array<{ title: string; content: TiptapDocument; sourceLabel: string; date: string | null }> = []
     for (const document of preview.documents) {
@@ -954,22 +1008,22 @@ export const useDocumentStore = defineStore('document', () => {
 
     if (!prepared.length) {
       error.value = outcome.failed.length ? '所选文件都无法导入' : null
-      return outcome
+      return
     }
 
     if (options.merge) {
       const merged = mergeIntoCurrent(prepared.map((item) => item.content))
       if (!merged) {
         outcome.failed.push({ sourceLabel: translate('import.source.merge'), reason: '当前没有打开的文档', code: 'mergeNoDocument' })
-        return outcome
+        return
       }
-      outcome.created = prepared.length
-      return outcome
+      outcome.created += prepared.length
+      return
     }
 
     if (!(await saveJournalNow())) {
       outcome.failed.push({ sourceLabel: translate('import.source.import'), reason: '当前日志尚未保存，请稍后重试', code: 'documentUnsaved' })
-      return outcome
+      return
     }
 
     const created: JournalRecord[] = []
@@ -1011,8 +1065,6 @@ export const useDocumentStore = defineStore('document', () => {
       error.value = null
       await refreshActivity()
     }
-
-    return outcome
   }
 
   /** Appends imported documents to the open one, separated by a rule. */
@@ -1217,6 +1269,7 @@ export const useDocumentStore = defineStore('document', () => {
     updateJournalTitle,
     updateJournalContent,
     importDocuments,
+    continueImport,
     registerEditor,
     unregisterEditor,
     saveNow,

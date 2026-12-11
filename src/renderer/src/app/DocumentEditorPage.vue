@@ -310,28 +310,36 @@ async function handleTrashOpen(kind: 'document' | 'journal', id: string): Promis
 }
 
 function openImportDialog(categoryId: string | null = null, options: { allowMerge?: boolean } = {}): void {
-  // A freshly opened dialog abandons the previous batch's resume context.
-  lastImportOptions = null
+  // A freshly opened dialog abandons the previous batch's resume context. The
+  // session bump makes any in-flight import from the old dialog discard its
+  // late result instead of reviving it into the new dialog.
+  importSession += 1
+  lastImportCategoryId = null
   lastImportOutcome = null
   importDefaultCategory.value = categoryId
   importAllowMerge.value = options.allowMerge === true
   importOpen.value = true
 }
 
-let lastImportOptions: { categoryId: string | null; merge: boolean } | null = null
+let importSession = 0
+let lastImportCategoryId: string | null = null
 let lastImportOutcome: ImportOutcome | null = null
 
 async function runImport(options: { mode: 'files' | 'folder' | 'archive'; categoryId: string | null; merge: boolean }): Promise<void> {
   if (importing.value) return
   importing.value = true
+  const session = importSession
   try {
     // Merging writes into whichever document is open, so land on its editor first.
     if (options.merge) activeNavigation.value = 'library'
     const outcome = await documentStore.importDocuments(options)
     if (outcome.canceled) return
+    // The dialog was closed and reopened while this batch was in flight, so
+    // its late result belongs to an abandoned session.
+    if (session !== importSession) return
     // Imports become journal entries, so the journal list is where they land.
     if (!options.merge && outcome.created > 0) activeNavigation.value = 'journal'
-    lastImportOptions = { categoryId: options.categoryId, merge: options.merge }
+    lastImportCategoryId = options.categoryId
     lastImportOutcome = outcome
     importDialog.value?.showResult(outcome)
   } finally {
@@ -342,10 +350,14 @@ async function runImport(options: { mode: 'files' | 'folder' | 'archive'; catego
 async function runImportContinue(): Promise<void> {
   if (importing.value || !lastImportOutcome?.resume) return
   importing.value = true
+  const session = importSession
+  const previous = lastImportOutcome
   try {
-    const outcome = await documentStore.continueImport(lastImportOutcome, {
-      categoryId: lastImportOptions?.categoryId ?? null,
+    const outcome = await documentStore.continueImport(previous, {
+      categoryId: lastImportCategoryId ?? null,
     })
+    // Closed and reopened mid-batch: discard the stale outcome.
+    if (session !== importSession) return
     if (outcome.canceled) return
     lastImportOutcome = outcome
     importDialog.value?.showResult(outcome)

@@ -89,9 +89,14 @@ describe('import wiring', () => {
     expect(page).toContain('runImportContinue')
     expect(page).toContain('@continue="runImportContinue"')
     expect(page).toContain('documentStore.continueImport')
+    // A late batch from a closed dialog must not revive its result.
+    expect(page).toContain('importSession')
+    expect(page).toContain('lastImportCategoryId')
 
     const store = source('../src/renderer/src/stores/document.ts')
     expect(store).toContain('async function continueImport')
+    // Resuming never merges into the open document.
+    expect(store).toContain('merge: false')
   })
 })
 

@@ -182,14 +182,14 @@ defineExpose({ showResult })
           </template>
 
           <template v-else>
-            <div class="import-result" :class="{ 'has-failures': failureCount > 0 }">
+            <div class="import-result" :class="{ 'has-failures': failureCount > 0 }" aria-live="polite">
               <strong v-if="successCount > 0">{{ t('import.result.created', { count: successCount }) }}</strong>
               <strong v-else-if="failureCount > 0">{{ t('import.result.none') }}</strong>
               <strong v-else>{{ t('import.result.none') }}</strong>
               <span v-if="merge">{{ t('import.merged') }}</span>
               <span v-else-if="successCount > 0 && props.allowCategory !== false">{{ t('import.savedTo', { name: categoryLabel(categoryId) }) }}</span>
               <span v-else-if="successCount > 0">{{ t('import.result.savedToJournal') }}</span>
-              <span v-if="result?.total !== undefined">{{ t('import.result.position', { created: successCount, total: result.total, remaining: remainingDisplay }) }}</span>
+              <span v-if="result?.total !== undefined && result.total > 0 && (canContinue || remainingDisplay === 0)">{{ t('import.result.position', { consumed: result.consumed ?? 0, total: result.total, remaining: remainingDisplay }) }}</span>
               <span v-if="result?.dated">{{ t('import.result.dated', { count: result.dated }) }}</span>
             </div>
 

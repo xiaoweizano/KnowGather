@@ -358,7 +358,13 @@ export function registerIpcHandlers(
     const next = await settings.update({ autoLaunch: value })
     const supported = app.isPackaged
     if (supported) {
-      app.setLoginItemSettings({ openAtLogin: value, args: value && next.silentStart ? ['--silent'] : [] })
+      app.setLoginItemSettings({
+        openAtLogin: value,
+        // 与安装器/卸载器的 Run 值名保持一致（build/installer.nsh「拾知」）；
+        // 不传 name 时 Electron 会改用 AppUserModelId，导致卸载清理不生效。
+        name: '拾知',
+        args: value && next.silentStart ? ['--silent'] : [],
+      })
     }
     return { enabled: supported ? value : false, supported }
   })
@@ -374,7 +380,8 @@ export function registerIpcHandlers(
     await writeFile(join(userDataDir, RESET_USER_DATA_MARKER), new Date().toISOString(), 'utf8')
     // The next process removes the profile after this process has fully exited,
     // so autosave and background services cannot recreate old data mid-reset.
-    app.relaunch()
+    // 重置后的重启必须让用户看到窗口：不继承静默启动参数。
+    app.relaunch({ args: process.argv.slice(1).filter((arg) => arg !== '--silent') })
     app.quit()
     return true
   })

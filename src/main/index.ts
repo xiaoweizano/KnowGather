@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { access, readFile, rm } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, Notification, protocol, safeStorage, session, shell, Tray } from 'electron'
 import { IPC_CHANNELS, type CaptureShortcutState } from '../shared/api.js'
@@ -558,29 +558,41 @@ function registerApplicationServices(): void {
   })
 }
 
-/** 安装器勾选了开机自启时留下此标记（build/installer.nsh 写入）。 */
+/**
+ * Run 值名。必须与安装器/卸载器写入和清理的名称一致（build/installer.nsh），
+ * 否则安装器的勾选与卸载清理会对不上应用创建的自启项；Electron 默认使用
+ * AppUserModelId，正是早期不一致的来源。
+ */
+const AUTO_LAUNCH_RUN_KEY_NAME = '拾知'
+
+/**
+ * 安装器在选项页执行过时留下此标记（build/installer.nsh 写入），内容为
+ * `on`（勾选开机自启）或 `off`（取消勾选）。
+ */
 const INSTALL_AUTOLAUNCH_MARKER = 'shizhi-autostart-requested'
 
 /**
- * 安装器的自启选择默认会被本应用的 autoLaunch 设置（false）覆盖；
- * 首次启动读到标记就把设置改为 true，使勾选真正生效。
- * 每次设置变更都会调用 applyStartupSettings，因此这里多一次 access
- * 探测是可以接受的代价。
+ * 安装器的自启选择默认会被本应用的 autoLaunch 设置覆盖：勾选时安装器写了
+ * Run 键但设置仍是 false，取消勾选时设置可能仍是 true 而 Run 键已被删。
+ * 启动时读到标记就按内容采纳（on → true，off → false），使安装器选择生效。
+ * 标记只由页面执行过的安装写入；静默安装不会产生标记。
  */
 async function adoptInstallerAutoLaunch(): Promise<void> {
   const markerPath = join(app.getPath('userData'), INSTALL_AUTOLAUNCH_MARKER)
+  let content: string
   try {
-    await access(markerPath)
+    content = await readFile(markerPath, 'utf8')
   } catch {
     return
   }
   await rm(markerPath, { force: true })
-  await settingsStore?.update({ autoLaunch: true })
+  await settingsStore?.update({ autoLaunch: content.trim() !== 'off' })
 }
 
 /**
- * Applies settings that only the main process can enact. Called once at startup
- * and again whenever the renderer changes the relevant preferences.
+ * Applies settings that only the main process can enact. Called once during
+ * startup; later renderer changes are applied incrementally by the settings
+ * IPC handlers instead of re-running this whole pass.
  */
 async function applyStartupSettings(): Promise<void> {
   await adoptInstallerAutoLaunch()
@@ -592,6 +604,9 @@ async function applyStartupSettings(): Promise<void> {
   if (app.isPackaged) {
     app.setLoginItemSettings({
       openAtLogin: settings.autoLaunch,
+      // Must match the Run value the installer/uninstaller uses (build/installer.nsh);
+      // Electron would otherwise fall back to the AppUserModelId.
+      name: AUTO_LAUNCH_RUN_KEY_NAME,
       args: settings.autoLaunch && settings.silentStart ? ['--silent'] : [],
     })
   }
@@ -652,7 +667,13 @@ function startApp(): void {
 
   app.whenReady().then(async () => {
     // Finish a user-requested reset only after the previous process has exited.
-    await clearPendingUserDataReset(app.getPath('userData'))
+    try {
+      await clearPendingUserDataReset(app.getPath('userData'))
+    } catch (error) {
+      // A locked file (antivirus, indexer) must not leave the app windowless:
+      // keep starting with the old data; the marker makes the next launch retry.
+      console.error('Failed to clear user data after reset request', error)
+    }
     // Windows toast notifications need an AppUserModelId matching the installer.
     if (process.platform === 'win32') app.setAppUserModelId('com.knowgather.shizhi')
     installContentSecurityPolicy()

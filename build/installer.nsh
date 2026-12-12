@@ -54,7 +54,8 @@
 
   ; ---------------- 安装选项页（目录页之后、安装之前） ----------------
   Function shizhiOptionsPageCreate
-    ; 应用内更新走静默安装，跳过本页。
+    ; 应用内更新会以交互方式启动安装器（src/main/ipc.ts updateLaunch →
+    ; shell.openPath），通常也会显示本页；只有带 --updated 参数时才跳过。
     ${If} ${isUpdated}
       Abort
     ${EndIf}
@@ -125,7 +126,7 @@
 !macro customInit
   ; 升级安装时读取已有自启项，选项页按现状预勾选。
   ReadRegStr $shizhiAutostartExisting HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "拾知"
-  ; 清残留标记：页面没跑过（静默安装 / 应用内更新）时，
+  ; 清残留标记：页面没跑过（静默安装 / 带 --updated 的更新安装）时，
   ; customInstall 靠 $shizhiOptionsPageShown 整体跳过注册表与快捷方式操作，
   ; 绝不误删用户已有的自启项。
   StrCpy $shizhiOptionsPageShown ""
@@ -142,7 +143,8 @@
 
 ; ---------------- 安装完成后应用选项 ----------------
 !macro customInstall
-  ; 页面没跑过（静默安装 / 应用内更新）就完全不碰快捷方式、注册表与标记文件。
+  ; 页面没跑过（静默安装 / 带 --updated 的更新安装）就完全不碰快捷方式、
+  ; 注册表与标记文件。
   ${If} $shizhiOptionsPageShown == "1"
     ; 模板已按配置创建桌面快捷方式；用户取消勾选时删掉它。
     ${If} $shizhiDesktopState != ${BST_CHECKED}
@@ -151,27 +153,28 @@
 
     ${If} $shizhiAutostartState == ${BST_CHECKED}
       WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "拾知" '"$INSTDIR\拾知.exe"'
-      ; 采纳标记：应用首启读到它就把 autoLaunch 设置改为 true，否则
-      ; applyStartupSettings 会按默认 false 把刚写的自启项删掉。
-      ; electron 的 userData 固定在 per-user %APPDATA%（src/main/index.ts setPath），
-      ; "为所有用户安装"时 $APPDATA 解析为 ProgramData，需临时切回 current。
-      SetShellVarContext current
-      CreateDirectory "$APPDATA\shizhi"
-      FileOpen $0 "$APPDATA\shizhi\shizhi-autostart-requested" w
-      ${If} $0 != ""
-        FileWrite $0 "requested"
-        FileClose $0
-      ${EndIf}
-      ${If} $installMode == "all"
-        SetShellVarContext all
-      ${EndIf}
     ${Else}
       DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "拾知"
-      SetShellVarContext current
-      Delete "$APPDATA\shizhi\shizhi-autostart-requested"
-      ${If} $installMode == "all"
-        SetShellVarContext all
+    ${EndIf}
+
+    ; 采纳标记：页面执行过就总是写，内容按勾选状态为 on/off。
+    ; 应用首启读到它就把 autoLaunch 设置同步为勾选状态——只写 Run 键不够，
+    ; 否则取消勾选后旧设置（true）会在下次启动把自启项写回来。
+    ; electron 的 userData 固定在 per-user %APPDATA%（src/main/index.ts setPath），
+    ; "为所有用户安装"时 $APPDATA 解析为 ProgramData，需临时切回 current。
+    SetShellVarContext current
+    CreateDirectory "$APPDATA\shizhi"
+    FileOpen $0 "$APPDATA\shizhi\shizhi-autostart-requested" w
+    ${If} $0 != ""
+      ${If} $shizhiAutostartState == ${BST_CHECKED}
+        FileWrite $0 "on"
+      ${Else}
+        FileWrite $0 "off"
       ${EndIf}
+      FileClose $0
+    ${EndIf}
+    ${If} $installMode == "all"
+      SetShellVarContext all
     ${EndIf}
   ${EndIf}
 !macroend
@@ -190,6 +193,12 @@
     SetShellVarContext current
   ${EndIf}
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "拾知"
+  ; 旧版本由 Electron 默认 AUMID / 旧 app 名写入的悬挂项
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "com.knowgather.shizhi"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "electron.app.拾知"
+  ; 自启标记记录上次安装页的选择；保留数据时也删，避免下次未勾选重装
+  ; 误采纳旧标记。
+  Delete "$APPDATA\shizhi\shizhi-autostart-requested"
 
   ; 页面未执行（静默卸载）时默认保留数据。
   ${If} $shizhiKeepDataState != ${BST_CHECKED}

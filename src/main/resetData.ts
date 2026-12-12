@@ -18,7 +18,9 @@ export async function clearPendingUserDataReset(userDataDir: string): Promise<bo
     return false
   }
 
-  await rm(userDataDir, { recursive: true, force: true })
+  // 杀毒软件或索引器可能短暂持有文件句柄；重试若干次避免删除失败后留下
+  // 一个持锁且没有窗口的进程。
+  await rm(userDataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   await mkdir(userDataDir, { recursive: true })
   return true
 }

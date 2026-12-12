@@ -126,6 +126,16 @@
 !macro customInit
   ; 升级安装时读取已有自启项，选项页按现状预勾选。
   ReadRegStr $shizhiAutostartExisting HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "拾知"
+  ; 旧版本用 Electron 默认 AUMID / 旧 app 名写入，回退读取以便正确预勾选。
+  ${If} $shizhiAutostartExisting == ""
+    ReadRegStr $shizhiAutostartExisting HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "com.knowgather.shizhi"
+  ${EndIf}
+  ${If} $shizhiAutostartExisting == ""
+    ReadRegStr $shizhiAutostartExisting HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "electron.app.拾知"
+  ${EndIf}
+  ${If} $shizhiAutostartExisting == ""
+    ReadRegStr $shizhiAutostartExisting HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "electron.app.shizhi"
+  ${EndIf}
   ; 清残留标记：页面没跑过（静默安装 / 带 --updated 的更新安装）时，
   ; customInstall 靠 $shizhiOptionsPageShown 整体跳过注册表与快捷方式操作，
   ; 绝不误删用户已有的自启项。
@@ -196,6 +206,7 @@
   ; 旧版本由 Electron 默认 AUMID / 旧 app 名写入的悬挂项
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "com.knowgather.shizhi"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "electron.app.拾知"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "electron.app.shizhi"
   ; 自启标记记录上次安装页的选择；保留数据时也删，避免下次未勾选重装
   ; 误采纳旧标记。
   Delete "$APPDATA\shizhi\shizhi-autostart-requested"

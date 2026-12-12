@@ -12,6 +12,7 @@ import { BackupService } from './backupService.js'
 import { AtomicDocumentRepository } from './documentRepository.js'
 import { EmbeddingIndexService } from './embeddings/indexer.js'
 import { registerIpcHandlers } from './ipc.js'
+import { AUTO_LAUNCH_RUN_KEY_NAME, LEGACY_AUTO_LAUNCH_RUN_KEY_NAMES } from './autostart.js'
 import { JsonDocumentStore } from './jsonStore.js'
 import { setMainLocale, tm } from './locale.js'
 import { ReminderScheduler } from './reminderService.js'
@@ -559,13 +560,6 @@ function registerApplicationServices(): void {
 }
 
 /**
- * Run 值名。必须与安装器/卸载器写入和清理的名称一致（build/installer.nsh），
- * 否则安装器的勾选与卸载清理会对不上应用创建的自启项；Electron 默认使用
- * AppUserModelId，正是早期不一致的来源。
- */
-const AUTO_LAUNCH_RUN_KEY_NAME = '拾知'
-
-/**
  * 安装器在选项页执行过时留下此标记（build/installer.nsh 写入），内容为
  * `on`（勾选开机自启）或 `off`（取消勾选）。
  */
@@ -609,6 +603,16 @@ async function applyStartupSettings(): Promise<void> {
       name: AUTO_LAUNCH_RUN_KEY_NAME,
       args: settings.autoLaunch && settings.silentStart ? ['--silent'] : [],
     })
+    if (process.platform === 'win32') {
+      // Migration: builds before the shared name wrote `com.knowgather.shizhi`
+      // (Electron's AUMID default) or `electron.app.*`. Leaving them behind
+      // means an upgraded install has a second, unmanageable autostart entry,
+      // so every startup re-clears them; with openAtLogin false this is an
+      // idempotent delete and does nothing once they are gone.
+      for (const name of LEGACY_AUTO_LAUNCH_RUN_KEY_NAMES) {
+        app.setLoginItemSettings({ openAtLogin: false, name })
+      }
+    }
   }
   if (settings.closeToTray || settings.minimizeToTray) createTray()
   applyGlobalCapture(settings.captureShortcut)
@@ -672,6 +676,8 @@ function startApp(): void {
     } catch (error) {
       // A locked file (antivirus, indexer) must not leave the app windowless:
       // keep starting with the old data; the marker makes the next launch retry.
+      // Best effort: if the marker itself was already deleted mid-removal, this
+      // launch simply will not retry.
       console.error('Failed to clear user data after reset request', error)
     }
     // Windows toast notifications need an AppUserModelId matching the installer.

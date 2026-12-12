@@ -50,6 +50,7 @@ import type { SettingsStore } from './settingsStore.js'
 import { checkForUpdates, downloadUpdate, isDownloadedUpdate } from './updateService.js'
 import { clipUrl } from './clipper.js'
 import { RESET_USER_DATA_MARKER } from './resetData.js'
+import { AUTO_LAUNCH_RUN_KEY_NAME } from './autostart.js'
 import { tm } from './locale.js'
 import { documentToPlainMarkdown } from '../shared/documentText.js'
 import { AtomicDocumentRepository } from './documentRepository.js'
@@ -360,9 +361,9 @@ export function registerIpcHandlers(
     if (supported) {
       app.setLoginItemSettings({
         openAtLogin: value,
-        // 与安装器/卸载器的 Run 值名保持一致（build/installer.nsh「拾知」）；
+        // 与安装器/卸载器的 Run 值名保持一致（build/installer.nsh）；
         // 不传 name 时 Electron 会改用 AppUserModelId，导致卸载清理不生效。
-        name: '拾知',
+        name: AUTO_LAUNCH_RUN_KEY_NAME,
         args: value && next.silentStart ? ['--silent'] : [],
       })
     }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
+import ConfirmDialog from './ConfirmDialog.vue'
 import ShizhiMascot from './ShizhiMascot.vue'
 import { useUiStore, ACCENT_OPTIONS, CODE_FONT_OPTIONS, COMPANION_STYLES, FONT_OPTIONS, MOTION_OPTIONS, type AccentColor, type CompanionStyle, type MotionPreference, type ThemePreference } from '../stores/ui'
 import { useDocumentStore } from '../stores/document'
@@ -79,6 +80,7 @@ const companionBusy = ref(false)
 const companionError = ref<string | null>(null)
 const exportBusy = ref(false)
 const resetDataBusy = ref(false)
+const resetConfirmOpen = ref(false)
 const isDesktopApp = Boolean(window.shizhi)
 const actionMessage = ref<string | null>(null)
 
@@ -203,9 +205,13 @@ async function launchDownloadedUpdate(): Promise<void> {
   }
 }
 
-async function resetApplicationData(): Promise<void> {
+function openResetConfirm(): void {
   if (resetDataBusy.value || !isDesktopApp) return
-  if (!window.confirm(t('settings.resetDataConfirm'))) return
+  resetConfirmOpen.value = true
+}
+
+async function confirmReset(): Promise<void> {
+  if (resetDataBusy.value || !isDesktopApp) return
   resetDataBusy.value = true
   try {
     const restarting = await api.app.resetData()
@@ -215,6 +221,11 @@ async function resetApplicationData(): Promise<void> {
   } finally {
     resetDataBusy.value = false
   }
+}
+
+function handleResetConfirm(): void {
+  resetConfirmOpen.value = false
+  void confirmReset()
 }
 
 async function exportAll(): Promise<void> {
@@ -1467,7 +1478,7 @@ function testFailureText(result: { message?: string; code?: AiTestFailureCode })
                     type="button"
                     class="settings-small danger"
                     :disabled="resetDataBusy"
-                    @click="resetApplicationData"
+                    @click="openResetConfirm"
                   >{{ resetDataBusy ? t('common.loading') : t('settings.resetData') }}</button>
                 </div>
               </div>
@@ -1521,6 +1532,16 @@ function testFailureText(result: { message?: string; code?: AiTestFailureCode })
       </div>
     </div>
   </section>
+
+  <ConfirmDialog
+    :open="resetConfirmOpen"
+    :title="t('settings.resetDataTitle')"
+    :description="t('settings.resetDataConfirm')"
+    :confirm-label="t('settings.resetData')"
+    danger
+    @confirm="handleResetConfirm"
+    @close="resetConfirmOpen = false"
+  />
 </template>
 
 <style scoped>

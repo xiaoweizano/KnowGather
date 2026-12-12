@@ -20,7 +20,7 @@ import { SettingsStore } from './settingsStore.js'
 import { SyncService } from './sync/syncService.js'
 import { VaultService } from './vault/vaultService.js'
 import { createWindowOptions, shouldDropApplicationMenu } from './windowConfig.js'
-import { clearPendingUserDataReset } from './resetData.js'
+import { clearPendingUserDataReset, hasPendingUserDataReset } from './resetData.js'
 
 // Keep the Windows profile directory stable and aligned with the uninstaller's
 // optional data-removal prompt. This matches Electron's default for package name `shizhi`.
@@ -619,8 +619,12 @@ function scheduleAutomaticBackup(enabled: boolean, intervalDays: number): void {
 }
 
 if (!app.requestSingleInstanceLock()) {
-  app.quit()
+  void waitForLockAfterReset()
 } else {
+  startApp()
+}
+
+function startApp(): void {
   app.on('second-instance', () => {
     showWindow()
   })
@@ -641,6 +645,26 @@ if (!app.requestSingleInstanceLock()) {
       }
     })
   })
+}
+
+/**
+ * 重启竞态：relaunch 出的新进程可能在旧进程释放单实例锁之前启动。
+ * 存在重置标记时短暂重试获取锁（约 6 秒），避免应用"退出却不重启"。
+ */
+async function waitForLockAfterReset(): Promise<void> {
+  await app.whenReady()
+  if (!(await hasPendingUserDataReset(app.getPath('userData')))) {
+    app.quit()
+    return
+  }
+  for (let attempt = 0; attempt < 24; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    if (app.requestSingleInstanceLock()) {
+      startApp()
+      return
+    }
+  }
+  app.quit()
 }
 
 app.on('before-quit', () => {

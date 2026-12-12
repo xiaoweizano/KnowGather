@@ -22,3 +22,13 @@ export async function clearPendingUserDataReset(userDataDir: string): Promise<bo
   await mkdir(userDataDir, { recursive: true })
   return true
 }
+
+/** True when a previous process asked for a reset and has not completed it. */
+export async function hasPendingUserDataReset(userDataDir: string): Promise<boolean> {
+  try {
+    await access(join(userDataDir, RESET_USER_DATA_MARKER))
+    return true
+  } catch {
+    return false
+  }
+}

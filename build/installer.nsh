@@ -1,6 +1,6 @@
 ﻿; 拾知安装器定制脚本（electron-builder NSIS 模板钩子）。
-; 侧边图由 electron-builder 自动拾取 build/installerSidebar.bmp 与
-; build/uninstallerSidebar.bmp。
+; 侧边图由 electron-builder 自动拾取 build/installerSidebar.bmp（安装全程）与
+; build/uninstallerSidebar.bmp（仅卸载 FINISH 页，自定义确认页无侧栏位）。
 ;
 ; 页面布局：
 ;   安装：欢迎 → 选择位置 → 安装选项（本文件）→ 进度 → 完成
@@ -8,9 +8,14 @@
 
 !include "nsDialogs.nsh"
 
-; ---------------- 文案与变量 ----------------
-; customHeader 由模板在语言文件加载之后展开，LangString 只能在这里声明。
+; ---------------- 文案、变量与页面函数 ----------------
+; 用户 include 在模板的 MUI2.nsh 之前展开（installer.nsi:9 之后 :46 才展开
+; customHeader），所以 LangString、Var 与使用 MUI_HEADER_TEXT / nsDialogs 的
+; 页面函数必须全部定义在本宏内；Page / UninstPage 命令对函数是后向引用，
+; 函数定义晚于 Page 命令没有问题。
 !macro customHeader
+  ; 注意：向 package.json 的 installerLanguages 添加语言时，必须为每条
+  ; LangString 同步补对应语言的翻译，否则 makensis 编译失败。
   LangString shizhiOptionsTitle ${LANG_SIMPCHINESE} "安装选项"
   LangString shizhiOptionsTitle ${LANG_ENGLISH} "Installation options"
   LangString shizhiOptionsSubtitle ${LANG_SIMPCHINESE} "选择要创建的内容，之后可在应用设置中修改。"
@@ -28,20 +33,88 @@
   LangString shizhiUnKeepData ${LANG_ENGLISH} "Keep my data"
   LangString shizhiUnKeepDataHint ${LANG_SIMPCHINESE} "文档、日志、附件、设置与备份会保留在 AppData\shizhi，下次回来无缝续写。取消勾选将永久删除这些数据。"
   LangString shizhiUnKeepDataHint ${LANG_ENGLISH} "Documents, journals, attachments, settings and backups stay in AppData\shizhi for your next install. Unchecking deletes them permanently."
-!macroend
 
-Var shizhiDialog
-Var shizhiChkDesktop
-Var shizhiChkAutostart
-Var shizhiDesktopState
-Var shizhiAutostartState
-Var shizhiChkKeepData
-Var shizhiKeepDataState
+  Var shizhiDialog
+  Var shizhiChkDesktop
+  Var shizhiChkAutostart
+  Var shizhiDesktopState
+  Var shizhiAutostartState
+  Var shizhiChkKeepData
+  Var shizhiKeepDataState
+  Var shizhiUnHint
+  Var shizhiOptionsPageShown
+  Var shizhiAutostartExisting
+
+  ; ---------------- 安装选项页（目录页之后、安装之前） ----------------
+  Function shizhiOptionsPageCreate
+    ; 应用内更新走静默安装，跳过本页。
+    ${If} ${isUpdated}
+      Abort
+    ${EndIf}
+
+    !insertmacro MUI_HEADER_TEXT "$(shizhiOptionsTitle)" "$(shizhiOptionsSubtitle)"
+
+    nsDialogs::Create 1018
+    Pop $shizhiDialog
+    ${If} $shizhiDialog == error
+      Abort
+    ${EndIf}
+
+    ${NSD_CreateCheckbox} 0 10u 100% 12u "$(shizhiOptDesktop)"
+    Pop $shizhiChkDesktop
+    ${NSD_SetState} $shizhiChkDesktop ${BST_CHECKED}
+
+    ; 升级安装：勾选框按用户现状显示，避免把已有自启项当成新选择。
+    ${NSD_CreateCheckbox} 0 30u 100% 12u "$(shizhiOptAutostart)"
+    Pop $shizhiChkAutostart
+    ${If} $shizhiAutostartExisting != ""
+      ${NSD_SetState} $shizhiChkAutostart ${BST_CHECKED}
+    ${Else}
+      ${NSD_SetState} $shizhiChkAutostart ${BST_UNCHECKED}
+    ${EndIf}
+
+    nsDialogs::Show
+  FunctionEnd
+
+  Function shizhiOptionsPageLeave
+    ${NSD_GetState} $shizhiChkDesktop $shizhiDesktopState
+    ${NSD_GetState} $shizhiChkAutostart $shizhiAutostartState
+    StrCpy $shizhiOptionsPageShown "1"
+  FunctionEnd
+
+  ; ---------------- 卸载确认页（替换默认欢迎页） ----------------
+  Function un.shizhiUnPageCreate
+    !insertmacro MUI_HEADER_TEXT "$(shizhiUnTitle)" "$(shizhiUnSubtitle)"
+
+    nsDialogs::Create 1018
+    Pop $shizhiDialog
+    ${If} $shizhiDialog == error
+      Abort
+    ${EndIf}
+
+    ${NSD_CreateCheckbox} 0 10u 100% 12u "$(shizhiUnKeepData)"
+    Pop $shizhiChkKeepData
+    ${NSD_SetState} $shizhiChkKeepData ${BST_CHECKED}
+
+    ${NSD_CreateLabel} 14u 32u 100% 56u "$(shizhiUnKeepDataHint)"
+    Pop $shizhiUnHint
+
+    nsDialogs::Show
+  FunctionEnd
+
+  Function un.shizhiUnPageLeave
+    ${NSD_GetState} $shizhiChkKeepData $shizhiKeepDataState
+  FunctionEnd
+!macroend
 
 ; ---------------- 默认值（静默安装 / 静默卸载不会执行页面） ----------------
 !macro customInit
-  StrCpy $shizhiDesktopState ${BST_CHECKED}
-  StrCpy $shizhiAutostartState ${BST_UNCHECKED}
+  ; 升级安装时读取已有自启项，选项页按现状预勾选。
+  ReadRegStr $shizhiAutostartExisting HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "拾知"
+  ; 清残留标记：页面没跑过（静默安装 / 应用内更新）时，
+  ; customInstall 靠 $shizhiOptionsPageShown 整体跳过注册表与快捷方式操作，
+  ; 绝不误删用户已有的自启项。
+  StrCpy $shizhiOptionsPageShown ""
 !macroend
 
 !macro customUnInit
@@ -53,46 +126,39 @@ Var shizhiKeepDataState
   Page custom shizhiOptionsPageCreate shizhiOptionsPageLeave
 !macroend
 
-Function shizhiOptionsPageCreate
-  ; 应用内更新走静默安装，跳过本页。
-  ${If} ${isUpdated}
-    Abort
-  ${EndIf}
-
-  !insertmacro MUI_HEADER_TEXT "$(shizhiOptionsTitle)" "$(shizhiOptionsSubtitle)"
-
-  nsDialogs::Create 1018
-  Pop $shizhiDialog
-  ${If} $shizhiDialog == error
-    Abort
-  ${EndIf}
-
-  ${NSD_CreateCheckbox} 0 10u 100% 12u "$(shizhiOptDesktop)"
-  Pop $shizhiChkDesktop
-  ${NSD_SetState} $shizhiChkDesktop ${BST_CHECKED}
-
-  ${NSD_CreateCheckbox} 0 30u 100% 12u "$(shizhiOptAutostart)"
-  Pop $shizhiChkAutostart
-
-  nsDialogs::Show
-FunctionEnd
-
-Function shizhiOptionsPageLeave
-  ${NSD_GetState} $shizhiChkDesktop $shizhiDesktopState
-  ${NSD_GetState} $shizhiChkAutostart $shizhiAutostartState
-FunctionEnd
-
 ; ---------------- 安装完成后应用选项 ----------------
 !macro customInstall
-  ; 模板已按配置创建桌面快捷方式；用户取消勾选时删掉它。
-  ${If} $shizhiDesktopState != ${BST_CHECKED}
-    Delete "$DESKTOP\拾知.lnk"
-  ${EndIf}
+  ; 页面没跑过（静默安装 / 应用内更新）就完全不碰快捷方式、注册表与标记文件。
+  ${If} $shizhiOptionsPageShown == "1"
+    ; 模板已按配置创建桌面快捷方式；用户取消勾选时删掉它。
+    ${If} $shizhiDesktopState != ${BST_CHECKED}
+      Delete "$newDesktopLink"
+    ${EndIf}
 
-  ${If} $shizhiAutostartState == ${BST_CHECKED}
-    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "拾知" '"$INSTDIR\拾知.exe"'
-  ${Else}
-    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "拾知"
+    ${If} $shizhiAutostartState == ${BST_CHECKED}
+      WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "拾知" '"$INSTDIR\拾知.exe"'
+      ; 采纳标记：应用首启读到它就把 autoLaunch 设置改为 true，否则
+      ; applyStartupSettings 会按默认 false 把刚写的自启项删掉。
+      ; electron 的 userData 固定在 per-user %APPDATA%（src/main/index.ts setPath），
+      ; "为所有用户安装"时 $APPDATA 解析为 ProgramData，需临时切回 current。
+      SetShellVarContext current
+      CreateDirectory "$APPDATA\shizhi"
+      FileOpen $0 "$APPDATA\shizhi\shizhi-autostart-requested" w
+      ${If} $0 != ""
+        FileWrite $0 "requested"
+        FileClose $0
+      ${EndIf}
+      ${If} $installMode == "all"
+        SetShellVarContext all
+      ${EndIf}
+    ${Else}
+      DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "拾知"
+      SetShellVarContext current
+      Delete "$APPDATA\shizhi\shizhi-autostart-requested"
+      ${If} $installMode == "all"
+        SetShellVarContext all
+      ${EndIf}
+    ${EndIf}
   ${EndIf}
 !macroend
 
@@ -101,36 +167,21 @@ FunctionEnd
   UninstPage custom un.shizhiUnPageCreate un.shizhiUnPageLeave
 !macroend
 
-Function un.shizhiUnPageCreate
-  !insertmacro MUI_HEADER_TEXT "$(shizhiUnTitle)" "$(shizhiUnSubtitle)"
-
-  nsDialogs::Create 1018
-  Pop $shizhiDialog
-  ${If} $shizhiDialog == error
-    Abort
-  ${EndIf}
-
-  ${NSD_CreateCheckbox} 0 10u 100% 12u "$(shizhiUnKeepData)"
-  Pop $shizhiChkKeepData
-  ${NSD_SetState} $shizhiChkKeepData ${BST_CHECKED}
-
-  ${NSD_CreateLabel} 14u 32u 100% 56u "$(shizhiUnKeepDataHint)"
-  Pop $0
-
-  nsDialogs::Show
-FunctionEnd
-
-Function un.shizhiUnPageLeave
-  ${NSD_GetState} $shizhiChkKeepData $shizhiKeepDataState
-FunctionEnd
-
 ; ---------------- 卸载时执行（删文件之前） ----------------
 !macro customUnInstall
   ; 自启注册项指向安装目录，卸载后必须移除（无论是否保留数据）。
+  ; electron 的数据永远在 per-user %APPDATA%，"为所有用户安装"时
+  ; $APPDATA 解析为 ProgramData，需临时切回 current（与模板卸载侧一致）。
+  ${If} $installMode == "all"
+    SetShellVarContext current
+  ${EndIf}
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "拾知"
 
   ; 页面未执行（静默卸载）时默认保留数据。
   ${If} $shizhiKeepDataState != ${BST_CHECKED}
     RMDir /r "$APPDATA\shizhi"
+  ${EndIf}
+  ${If} $installMode == "all"
+    SetShellVarContext all
   ${EndIf}
 !macroend

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { access, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, Notification, protocol, safeStorage, session, shell, Tray } from 'electron'
 import { IPC_CHANNELS, type CaptureShortcutState } from '../shared/api.js'
@@ -558,11 +558,32 @@ function registerApplicationServices(): void {
   })
 }
 
+/** 安装器勾选了开机自启时留下此标记（build/installer.nsh 写入）。 */
+const INSTALL_AUTOLAUNCH_MARKER = 'shizhi-autostart-requested'
+
+/**
+ * 安装器的自启选择默认会被本应用的 autoLaunch 设置（false）覆盖；
+ * 首次启动读到标记就把设置改为 true，使勾选真正生效。
+ * 每次设置变更都会调用 applyStartupSettings，因此这里多一次 access
+ * 探测是可以接受的代价。
+ */
+async function adoptInstallerAutoLaunch(): Promise<void> {
+  const markerPath = join(app.getPath('userData'), INSTALL_AUTOLAUNCH_MARKER)
+  try {
+    await access(markerPath)
+  } catch {
+    return
+  }
+  await rm(markerPath, { force: true })
+  await settingsStore?.update({ autoLaunch: true })
+}
+
 /**
  * Applies settings that only the main process can enact. Called once at startup
  * and again whenever the renderer changes the relevant preferences.
  */
 async function applyStartupSettings(): Promise<void> {
+  await adoptInstallerAutoLaunch()
   const settings = await settingsStore?.get()
   if (!settings) return
   setMainLocale(settings.locale)
@@ -650,6 +671,7 @@ function startApp(): void {
 /**
  * 重启竞态：relaunch 出的新进程可能在旧进程释放单实例锁之前启动。
  * 存在重置标记时短暂重试获取锁（约 6 秒），避免应用"退出却不重启"。
+ * 依赖 Electron 45 上 requestSingleInstanceLock 重复调用会重新尝试获取锁。
  */
 async function waitForLockAfterReset(): Promise<void> {
   await app.whenReady()

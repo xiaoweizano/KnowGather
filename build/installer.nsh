@@ -13,6 +13,12 @@
 ; customHeader），所以 LangString、Var 与使用 MUI_HEADER_TEXT / nsDialogs 的
 ; 页面函数必须全部定义在本宏内；Page / UninstPage 命令对函数是后向引用，
 ; 函数定义晚于 Page 命令没有问题。
+;
+; customHeader 在安装与 BUILD_UNINSTALLER 两个 pass 都会展开，而
+; electron-builder 以 -WX（警告即错误）编译：安装侧函数出现在卸载 pass 会报
+; 6010（未引用函数），un. 函数出现在安装 pass 会报 6020，专用变量还会报
+; 6040。因此安装侧/卸载侧代码分别用条件编译隔离；共用变量与 LangString
+; 留在外层。
 !macro customHeader
   ; 注意：向 package.json 的 installerLanguages 添加语言时，必须为每条
   ; LangString 同步补对应语言的翻译，否则 makensis 编译失败。
@@ -34,14 +40,15 @@
   LangString shizhiUnKeepDataHint ${LANG_SIMPCHINESE} "文档、日志、附件、设置与备份会保留在 AppData\shizhi，下次回来无缝续写。取消勾选将永久删除这些数据。"
   LangString shizhiUnKeepDataHint ${LANG_ENGLISH} "Documents, journals, attachments, settings and backups stay in AppData\shizhi for your next install. Unchecking deletes them permanently."
 
+  ; 两个 pass 共用的对话框句柄（单侧守卫会导致另一个 pass 报 6040）。
   Var shizhiDialog
+
+  ; ---------------- 安装侧（仅安装 pass） ----------------
+  !ifndef BUILD_UNINSTALLER
   Var shizhiChkDesktop
   Var shizhiChkAutostart
   Var shizhiDesktopState
   Var shizhiAutostartState
-  Var shizhiChkKeepData
-  Var shizhiKeepDataState
-  Var shizhiUnHint
   Var shizhiOptionsPageShown
   Var shizhiAutostartExisting
 
@@ -81,8 +88,14 @@
     ${NSD_GetState} $shizhiChkAutostart $shizhiAutostartState
     StrCpy $shizhiOptionsPageShown "1"
   FunctionEnd
+  !endif
 
-  ; ---------------- 卸载确认页（替换默认欢迎页） ----------------
+  ; ---------------- 卸载确认页（仅卸载 pass，替换默认欢迎页） ----------------
+  !ifdef BUILD_UNINSTALLER
+  Var shizhiChkKeepData
+  Var shizhiKeepDataState
+  Var shizhiUnHint
+
   Function un.shizhiUnPageCreate
     !insertmacro MUI_HEADER_TEXT "$(shizhiUnTitle)" "$(shizhiUnSubtitle)"
 
@@ -105,6 +118,7 @@
   Function un.shizhiUnPageLeave
     ${NSD_GetState} $shizhiChkKeepData $shizhiKeepDataState
   FunctionEnd
+  !endif
 !macroend
 
 ; ---------------- 默认值（静默安装 / 静默卸载不会执行页面） ----------------
